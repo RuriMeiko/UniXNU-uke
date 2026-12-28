@@ -2,24 +2,27 @@
 
 ## P0 — M1 (nền tảng, làm ngay)
 
-- [ ] **B01** Hoàn thiện `tools/uke.sh`:
+- [x] **B01** Hoàn thiện `tools/uke.sh`:
   - `./tools/uke.sh board ipados|macos` → gọi `scripts/use-board.sh`
   - `./tools/uke.sh check` → syntax/test nhẹ local
   - `./tools/uke.sh build ipados|macos` → gọi `unixnu build kernel/payload/package`
   - `./tools/uke.sh status` → in branch, board, os_profile, pins
-- [ ] **B02** CI matrix `.github/workflows/allinone.yml`:
+- [x] **B02** CI matrix `.github/workflows/allinone.yml` (đã thêm; chờ run xanh đầu tiên):
   - macos-latest: build kernel cho `uke_ipados27_defconfig` + `uke_macos27_defconfig`
   - linux: check script + package test
   - artifact tên rõ `ipados-*`, `macos-*`
-- [ ] **B03** `docs/allinone/RECOVERY.md`: backup GPT/partition, lưu stock boot/vendor_boot,
+- [x] **B03** `docs/allinone/RECOVERY.md`: backup GPT/partition, lưu stock boot/vendor_boot,
   flash bốn partition, `set_active`, về Android, cứu bootloop.
-- [ ] **B04** Đồng bộ shared fixes từ `UniXNU-uke-macOS/main`:
+- [x] **B04** Đồng bộ shared fixes từ `UniXNU-uke-macOS/main` (chi tiết trong `SHARED-SYNC.md`;
+  phần NEED-HW-TEST chờ máy thật):
   - Wi-Fi sleep/wake/scan
   - UFS coherent + deep sleep/WDT
   - USB3 QMP PHY
   - display stubs/Adreno740/GopFramebuffer pins
   - tạo báo cáo diff trước khi merge, tách commit nhỏ.
-- [ ] **B05** `porting-record.py check --device .` pass trên cả 2 board.
+- [x] **B05** `porting-record.py check --device .` pass (21 structured areas).
+- [x] **B06** Bổ sung `scripts/policies/26C5035r/*` + core `profiles/os/macos-27.3-uke`
+  để workflow macOS có đủ input/profile resolve.
 
 ## P1 — M2/M5 (giá trị lớn)
 

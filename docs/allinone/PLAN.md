@@ -22,6 +22,22 @@
 | Tách `boards/ipados/board.toml` và `boards/macos/board.toml` + `scripts/use-board.sh` | ✅ |
 | Tài liệu: PLAN, FEATURE-MATRIX, UPSTREAM, BACKLOG | ✅ |
 
+### M1 — nền tảng (2026-12-28, đã tích hợp; chờ CI/hardware test)
+
+| Hạng mục | Trạng thái | Bằng chứng |
+|---|---|---|
+| CI matrix dual-profile | 🟡 đã thêm, chưa chạy xanh trên GitHub | `.github/workflows/allinone.yml` (validate + kernel ipados/macos, output format-2) |
+| `tools/uke.sh` | ✅ | `status`, `board`, `list`, `check`, `build`, `all`; check 5 bước |
+| Recovery / setup inputs | ✅ | `RECOVERY.md`, `SETUP-INPUTS.md` |
+| Sync shared fixes macOS | 🟡 code đã port, chờ test máy | `SHARED-SYNC.md`; 5 commit (GPU ZAP, UFS 16K, audio 24-bit, sleep weak symbol) |
+| 26C5035r policy headers | ✅ | `scripts/policies/26C5035r/{OS,SystemOS,App}` |
+| Core fork profile `macos-27.3-uke` | ✅ | `RuriMeiko/UniXNU@ruri/allinone` (nền `Allenwdk/UniXNU@main` + profile THQ) |
+| `porting-record.py check` | ✅ | 21 structured areas checked |
+| Hardware test 2 profile | ⏳ | cần máy thật + private inputs |
+
+Tài liệu M2–M6 đã có: `PORT-NATIVE.md`, `IPADOS-16K.md`, `IAUTH-PORT.md`,
+`IDROID-PORT.md`, `SHARED-SYNC.md`.
+
 Baseline hiện tại của nhánh `ruri/allinone`:
 
 - Nền iPadOS: `UniXNU-uke` `main` (`84197ad`, 2026-12-06) — iPadOS 27.0.1 / 24A446, 4 KiB page.
@@ -150,12 +166,15 @@ Quy tắc:
 - `boards/ipados`, `boards/macos`, `scripts/use-board.sh`.
 
 ### M1 — Nền tảng 2 profile + CI (ưu tiên ngay)
-- [ ] Giữ `ruri/allinone` xanh cho cả 2 profile: `scripts/use-board.sh ipados` và `macos`.
-- [ ] Đồng bộ các commit dùng chung mới từ `UniXNU-uke-macOS` (Wi-Fi sleep/scan, UFS coherent/sleep,
+- [x] Giữ `ruri/allinone` xanh local cho cả 2 profile: `scripts/use-board.sh ipados` và `macos`.
+- [x] Đồng bộ các commit dùng chung mới từ `UniXNU-uke-macOS` (Wi-Fi sleep/scan, UFS coherent/sleep,
       USB3, display stubs, Adreno740/GopFramebuffer pins) vào nhánh tích hợp **mà không làm gãy iPadOS**.
-- [ ] Thêm workflow CI matrix `ipados` + `macos` (kernel trên macOS runner, package trên Linux).
-- [ ] Viết `tools/uke.sh` bước đầu cho build/package/profile switch.
-- [ ] Tạo backup/restore runbook (`docs/allinone/RECOVERY.md`).
+  → chi tiết trong `SHARED-SYNC.md`.
+- [x] Thêm workflow CI matrix `ipados` + `macos` (kernel trên macOS runner, validate trên Linux).
+  🟡 chờ run xanh đầu tiên trên GitHub.
+- [x] Viết `tools/uke.sh` cho build/package/profile switch.
+- [x] Tạo backup/restore runbook (`docs/allinone/RECOVERY.md`) + `SETUP-INPUTS.md`.
+- [x] `python3 scripts/porting-record.py check --device .` pass (21 areas).
 - **Đạt**: CI build ra kernel cho cả 2 profile; `porting-record.py check` pass; không đổi hành vi
   bản nào so với baseline.
 
