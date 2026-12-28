@@ -3,6 +3,17 @@
 > Phạm vi: tài liệu kỹ thuật cho M2 của `ruri/allinone`; chỉ đọc các repo nguồn, không sửa source trong bước này.
 > Ngày khảo sát: 2026-12-28.
 
+
+> 28/12/2026, driver GPU native cho iPadOS 24A446, build bằng `scripts/build-native-metal-ios27.py` và SDK iOS 26.5:
+>
+> - Bản cài đầu tiên: NativeMetal `0dadc81`. Có nhịp khung hình, cache shader và GLES riêng cho iPad, dòng này đã từng
+>   chạy trên Pad 7. CDHash `dfdb74ebbd1c90a4d37a409f10b8d62b23dc7eac`.
+> - Bản đối chiếu: `211c5f8` (nhánh hiệu năng macOS), build bằng `build-native-metal-plugin.py --target ios27`. Chưa có
+>   phần riêng cho iPad, lớp chính tên `NativeAdrenoMetalDevice` nên không dùng được với `sheng-gpu-metal=2`.
+> - Mọi hàm hai bản cần đều có trong shared cache 24A446. ABI với driver kernel cùng phiên bản 2.
+> - Gộp `211c5f8` với `0dadc81` xung đột 26 file. Làm sau khi có số đo của bản đầu tiên trên máy.
+> - `boards/ipados/board.toml` vẫn để `sheng-gpu-metal=1` cho tới khi addon chứa bundle này.
+
 ## 0. Mốc, baseline và quy ước
 
 | Mục | Giá trị |
