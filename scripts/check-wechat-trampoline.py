@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Emulate WeChat callbacks with the 4 KiB layout used by its real allocator.
+"""Emulate WeChat callbacks with the native 16 KiB layout used by its real allocator.
 
 Requires Python unicorn. --ipa additionally runs the private IPA's allocator
 machine code, checks its vm_page_size import and validates the entire template.
@@ -18,14 +18,21 @@ from unicorn import arm64_const as reg
 DEVICE = Path(__file__).resolve().parents[1]
 TABLE_OFFSET = 0x160B0000
 TEMPLATE_SIZE = 0x4000
-PAGE = 0x1000
+PAGE = 0x4000
 ORIGINAL = bytes.fromhex('cc2300d18c1140d1fe030daa8d0140f9ebff9f926b3140918c010b8a8c0140f980011fd61f2003d5')
-SLOTS = range(len(ORIGINAL), PAGE, 8)
-FIXUPS = [
+SLOTS = range(len(ORIGINAL), TEMPLATE_SIZE, 8)
+REJECT_SLOT = 0x1008
+# The original template already uses the 16 KiB distance and mask; no fixup is needed.
+FIXUPS = []
+OLD_4K_FIXUPS = [
     'WeChat,160b0000,cc2300d18c1140d1fe030daa8d0140f9,cc2300d18c0540d1fe030daa8d0140f9',
     'WeChat,160b0010,ebff9f926b3140918c010b8a,8c7fff101f2003d51f2003d5',
 ]
-PRIOR_FIXUP = 'WeChat,160b0010,ebff9f926b3140918c010b8a,8cfffd101f2003d51f2003d5'
+OLD_4K_CANDIDATES = [
+    ('old_4k_pair', OLD_4K_FIXUPS),
+    ('old_4k_distance_only', [OLD_4K_FIXUPS[0]]),
+    ('old_4k_mask_only', [OLD_4K_FIXUPS[1]]),
+]
 
 
 def get(machine, index):
@@ -90,9 +97,9 @@ def synthetic(code, phase):
     data = 0x100008000 + phase
     text = data + PAGE  # The allocator uses vm_page_size, not the template size.
     target = text + PAGE
-    machine.mem_map(data - 0x4000, 0x7000)
+    machine.mem_map(data - PAGE, 4 * PAGE)
     poison = struct.pack('<Q', 0x2A2B33332B2A34F7)
-    machine.mem_write(data - 0x4000, poison * (0x4000 // 8))
+    machine.mem_write(data - PAGE, poison * (PAGE // 8))
     machine.mem_write(text, code[:PAGE])
     machine.mem_write(data, struct.pack('<Q', target))
     return machine, data, text, target
@@ -123,19 +130,19 @@ def actual_allocator(image, code, phase):
             assert get(uc, 0) == 42 and get(uc, 2) == 2 * PAGE and get(uc, 3) == 1
             uc.mem_map(data, 2 * PAGE)
             uc.mem_write(get(uc, 1), struct.pack('<Q', data))
-            calls.append('vm_allocate:8192')
+            calls.append(f'vm_allocate:{2 * PAGE}')
             value = 0
         elif address == 0x116E5DF60:  # vm_deallocate
             assert get(uc, 1) == text and get(uc, 2) == PAGE
             uc.mem_unmap(text, PAGE)
-            calls.append('vm_deallocate:4096')
+            calls.append(f'vm_deallocate:{PAGE}')
             value = 0
         elif address == 0x116E5DFC0:  # vm_remap
             assert u64(uc, get(uc, 1)) == text and get(uc, 2) == PAGE
             assert get(uc, 4) == 0 and get(uc, 6) == 0x1160B0000 and get(uc, 7) == 0
             uc.mem_map(text, PAGE)
             uc.mem_write(text, bytes(uc.mem_read(get(uc, 6), PAGE)))
-            calls.append('vm_remap:4096')
+            calls.append(f'vm_remap:{PAGE}')
             value = 0
         elif address == 0x116E5A114:  # calloc
             size = get(uc, 0) * get(uc, 1)
@@ -152,11 +159,11 @@ def actual_allocator(image, code, phase):
     machine.reg_write(reg.UC_ARM64_REG_SP, 0x6000FF000)
     put(machine, 30, 0x700000000)
     machine.emu_start(0x1160ED7D4, 0x700000000, count=100000)
-    assert calls == ['vm_allocate:8192', 'vm_deallocate:4096', 'vm_remap:4096']
+    assert calls == [f'vm_allocate:{2 * PAGE}', f'vm_deallocate:{PAGE}', f'vm_remap:{PAGE}']
     descriptor = get(machine, 0)
     assert u64(machine, descriptor) == data and u64(machine, descriptor + 8) == text
     count = struct.unpack('<H', machine.mem_read(descriptor + 16, 2))[0]
-    assert count == len(SLOTS) == 507
+    assert len(SLOTS) == 2043 and count == len(SLOTS)
     assert u64(machine, data) == 0x1160B40A0
     slots = u64(machine, descriptor + 0x20)
     for index, slot in enumerate(SLOTS):
@@ -193,35 +200,38 @@ def main():
     template = table_bytes()
     code = patched(template, FIXUPS)
     rejected = []
-    for name, old in [('original', template), ('first_candidate', patched(template, [PRIOR_FIXUP]))]:
-        for phase in range(0, TEMPLATE_SIZE, PAGE):
+    phases = list(range(0, TEMPLATE_SIZE, PAGE))
+    for name, fixups in OLD_4K_CANDIDATES:
+        old = patched(template, fixups)
+        for phase in phases:
             machine, data, text, target = synthetic(old, phase)
             put(machine, 30, 0x12345678)
             try:
-                machine.emu_start(text + 0xB8, target, count=16)
+                machine.emu_start(text + REJECT_SLOT, target, count=16)
             except UcError:
                 pass
             assert machine.reg_read(reg.UC_ARM64_REG_PC) != target
         rejected.append(name)
-    cases = sum(exercise(*synthetic(code, phase)) for phase in range(0, TEMPLATE_SIZE, PAGE))
-    report = dict(result='PASS', rejected_candidates=rejected, alignment_phases=4,
+    cases = sum(exercise(*synthetic(code, phase)) for phase in phases)
+    report = dict(result='PASS', rejected_candidates=rejected, alignment_phases=len(phases),
                   system_page_bytes=PAGE, template_bytes=TEMPLATE_SIZE,
                   slots_per_phase=len(SLOTS), synthetic_cases=cases, fixups=FIXUPS,
                   arguments_and_return_address_preserved=True, unicorn_version=unicorn.__version__)
     if args.ipa:
         image, image_uuid = check_ipa(args.ipa, template)
-        for name, old in [('original', template), ('first_candidate', patched(template, [PRIOR_FIXUP]))]:
-            for phase in range(0, TEMPLATE_SIZE, PAGE):
+        for name, fixups in OLD_4K_CANDIDATES:
+            old = patched(template, fixups)
+            for phase in phases:
                 machine, data, text, target = actual_allocator(image, old, phase)
                 put(machine, 30, 0x12345678)
                 try:
-                    machine.emu_start(text + 0xB8, target, count=16)
+                    machine.emu_start(text + REJECT_SLOT, target, count=16)
                 except UcError:
                     pass
                 assert machine.reg_read(reg.UC_ARM64_REG_PC) != target, name
         report['rejected_using_actual_allocator'] = rejected
         report['actual_allocator_cases'] = sum(exercise(*actual_allocator(image, code, phase))
-                                               for phase in range(0, TEMPLATE_SIZE, PAGE))
+                                               for phase in phases)
         report.update(ipa_uuid=image_uuid, ipa_full_table_match=True,
                       allocator_import='_vm_page_size', allocator_bytes=2 * PAGE,
                       remap_bytes=PAGE, actual_data_code_distance=PAGE)

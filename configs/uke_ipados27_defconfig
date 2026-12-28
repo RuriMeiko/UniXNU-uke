@@ -4,6 +4,8 @@
 # configuration; this defconfig only fixes the target-specific switches until
 # the source-storage and display archives are ported. Board archives stay off
 # so the link gate is the untreated XNU 12377 source build.
+CONFIG_XNU_ARM64_16K_PAGES=y
+CONFIG_XNU_NATIVE_CS_HASH_CACHE=n
 CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
 CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
 CONFIG_XNU_BUILD_ARCHIVES=y

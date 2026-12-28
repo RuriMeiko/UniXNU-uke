@@ -19,6 +19,9 @@ os_profile = "ipados-27.0.1-24A446"
 description = "Xiaomi Pad 7"
 kit = "uke"                      # the package/ of this repository appears as kits/uke in the build tree
 
+[arch]
+page_size = 16384
+
 # iPadOS 27 GPU integration: the shared platform, kernel and
 # keystore pieces only. Storage, display, input and GPU join as their iPadOS 27
 # archives are selected (the resolver requires an archive entry for every selected
@@ -240,7 +243,7 @@ compression = "uefi"
 # multiple boot inputs. The old 65,536-cluster truncation explanation was withdrawn after the
 # ABL initrd/DXE heap overlap review; see docs/status/initrd-lifetime-review-2026-11-02.md.
 loader = "firmware"
-title = "uke first boot: source 4K XNU to console"
+title = "uke first boot: source 16K XNU to console"
 dram_size = "0x80000000"             # Low 2 GiB DRAM aperture (0x80000000-0x100000000); high banks use dynamic window
 dram_base = "0x80000000"             # Low DRAM base 0x80000000; the ADT writes /chosen/dram-base
 skip_setup_tool = "scripts/seed-data-skip-setup.py"   # used by --skip-setup
@@ -259,11 +262,6 @@ text_fixups = [
   # MediaExperience/QuiesceableWiredConnection is disabled on this Uke profile.
   # Keep the native non-virtual policy and all port/stream handling unchanged.
   "VirtualAudio,1213a4,45d5fb976000003732d5fb97a0000034,45d5fb978002003732d5fb97a0000034",
-  # WeChat 8.0.80.34 allocates/remaps using vm_page_size (4 KiB on Uke).
-  # Use that data/code distance for both the slot and PC-relative data header.
-  # Original bytes guard this exact trampoline; the signed IPA stays intact.
-  "WeChat,160b0000,cc2300d18c1140d1fe030daa8d0140f9,cc2300d18c0540d1fe030daa8d0140f9",
-  "WeChat,160b0010,ebff9f926b3140918c010b8a,8c7fff101f2003d51f2003d5",
   # 24A446 PencilPairingAngel: Focus Pen Pro card and pairing UI.
   "PencilPairingAngel,d4410,00000000000000000000000000000000,8a1c00534a0900515f05007108030054",
   "PencilPairingAngel,d4420,00000000000000000000000000000000,e50200b42b0080526a21ca1ac80000d0",

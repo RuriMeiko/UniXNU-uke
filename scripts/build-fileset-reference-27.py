@@ -22,6 +22,7 @@ if prepare.is_file():
 output = root / 'build/xnu/fileset-reference'
 output.mkdir(parents=True, exist_ok=True)
 source = output / 'source'
+page16 = os.environ.get('XNU_ARM64_16K_PAGES', '0') == '1'
 # The copy is valid only for the exact patch set that produced .cache/xnu-work; a changed patch body must be
 # copied again, so the signature covers the contents, not just the path list.
 patch_list = root.parent / 'xnu-patches.list'
@@ -32,7 +33,7 @@ if patch_list.is_file():
         patch = Path(entry)
         if patch.is_file():
             digest.update(hashlib.sha256(patch.read_bytes()).digest())
-    signature = digest.hexdigest()
+    signature = digest.hexdigest() + f'\npage16={int(page16)}'
 stamp = output / 'source-signature'
 if source.exists() and (not stamp.is_file() or stamp.read_text().strip() != signature):
     shutil.rmtree(source)
@@ -68,6 +69,8 @@ env = dict(os.environ, KERNEL_SDKROOT=str(sdk),
 flags = ('-Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designated-field-initializers '
          '-Wno-suggest-override -Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override '
          '-Wno-ms-bitfield-padding -DXNU_NATIVE_PAN=1 -DXNU_SOURCE_CORECRYPTO14=1 -DXNU_BOOT_PROGRESS=0')
+if page16:
+    flags += ' -DXNU_ARM64_16K_PAGES=1'
 deployment = f'-miphoneos-version-min={ios}'
 args = ['make', '-C', str(source), 'build', 'SDKROOT=iphoneos',
         'ARCH_CONFIGS=ARM64', 'MACHINE_CONFIGS=BCM2837', 'KERNEL_CONFIGS=DEVELOPMENT',

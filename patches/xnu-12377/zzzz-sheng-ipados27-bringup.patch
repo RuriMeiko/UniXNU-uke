@@ -1529,10 +1529,10 @@ index b27d291..01e48b2 100644
  	splx(s);
  }
 diff --git a/osfmk/kern/stack.c b/osfmk/kern/stack.c
-index 1111ccf..069db94 100644
+index 1111ccf..5ddb199 100644
 --- a/osfmk/kern/stack.c
 +++ b/osfmk/kern/stack.c
-@@ -154,6 +154,13 @@ roundup_pow2(vm_offset_t size)
+@@ -154,13 +154,29 @@ roundup_pow2(vm_offset_t size)
  static vm_offset_t stack_alloc_internal(void);
  static void stack_free_stack(vm_offset_t);
  
@@ -1546,17 +1546,38 @@ index 1111ccf..069db94 100644
  static void
  stack_init(void)
  {
-@@ -173,8 +180,14 @@ stack_init(void)
++#if defined(__ARM_16K_PG__) && __ARM_16K_PG__
++	/* Native 16 KiB pages use 32 KiB (two-page) kernel stacks so deep APFS/UFS stacks keep clear of the
++	 * 848-byte ARM64 exception save frame, as on the macOS 16 KiB profile. */
++	uint32_t kernel_stack_pages = 2;
++
++	kernel_stack_size = kernel_stack_pages * PAGE_SIZE;
++	kernel_stack_mask = -kernel_stack_size;
++#else
+ 	uint32_t kernel_stack_pages = atop(KERNEL_STACK_SIZE);
+ 
+ 	kernel_stack_size = KERNEL_STACK_SIZE;
+ 	kernel_stack_mask = -KERNEL_STACK_SIZE;
++#endif
+ 
+ 	if (PE_parse_boot_argn("kernel_stack_pages",
+ 	    &kernel_stack_pages,
+@@ -173,8 +189,20 @@ stack_init(void)
  		    (void *) kernel_stack_size, PAGE_SIZE);
  	}
  
--	stack_addr_mask = roundup_pow2(kernel_stack_size) - 1;
++#if defined(__ARM_16K_PG__) && __ARM_16K_PG__
++	/* With 16 KiB pages a two-page stack aligns its base to the stack size, so sp & stack_addr_mask is
++	 * the room left inside the stack (the lower guard pages do not shift the stack base). */
+ 	stack_addr_mask = roundup_pow2(kernel_stack_size) - 1;
++#else
 +	/*
 +	 * Align the whole allocation (two guard pages below the stack, one above) rather than the stack size alone:
 +	 * with 4 KiB pages the stack then starts at least 8 KiB above an aligned address, so sp & stack_addr_mask
 +	 * never comes near zero inside a stack (see unixnu_kernel_stack_shift).
 +	 */
 +	stack_addr_mask = roundup_pow2(kernel_stack_size + ptoa(3)) - 1;
++#endif
  	kernel_stack_mask = ~stack_addr_mask;
 +	unixnu_kernel_stack_shift = (uint32_t)__builtin_ctzl(stack_addr_mask + 1);
  }

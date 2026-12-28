@@ -120,7 +120,13 @@ ipados = tomllib.loads((repo / 'boards/ipados/board.toml').read_text())
 args = ipados.get('payload', {}).get('kernel_args', [])
 assert 'sheng-gpu-metal=2' in args, 'boards/ipados/board.toml must select NativeMetal V2 (sheng-gpu-metal=2)'
 assert ipados.get('userdata', {}).get('partition'), 'boards/ipados/board.toml [userdata] needs a partition name'
-print(f"  ok ipados GPU native = sheng-gpu-metal=2; root partition = {ipados['userdata']['partition']}")
+assert ipados.get('arch', {}).get('page_size') == 16384, 'boards/ipados/board.toml [arch] page_size must be 16384'
+ipados_cfg = (repo / 'configs/uke_ipados27_defconfig').read_text()
+assert 'CONFIG_XNU_ARM64_16K_PAGES=y' in ipados_cfg, 'iPadOS defconfig must enable 16 KiB pages'
+assert 'CONFIG_XNU_NATIVE_CS_HASH_CACHE=n' in ipados_cfg, 'iPadOS defconfig must disable the 4K CS hash cache'
+assert not any(f.startswith('WeChat,') for f in ipados.get('payload', {}).get('text_fixups', [])), \
+    'boards/ipados/board.toml must not carry the old 4K WeChat fixups'
+print(f"  ok ipados 16K pages, GPU native = sheng-gpu-metal=2; root partition = {ipados['userdata']['partition']}")
 PY
 
   echo "[3/5] board.toml khớp một trong hai snapshot"
