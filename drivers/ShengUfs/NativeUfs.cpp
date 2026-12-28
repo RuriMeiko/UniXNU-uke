@@ -347,13 +347,17 @@ static void dpuEnable (uintptr_t smmu, uintptr_t cb, uint32_t bank, uint32_t old
   PE_parse_boot_argn ("uke-dp-ext-buffers", &allocateExternal, sizeof (allocateExternal));
   const unsigned slots = kDpuPanelSlots + (allocateExternal == 1 ? kDpuExternalSlots : 0);
   const size_t bytes = (2 + slots * kDpuSlotTables) * 4096;
+  // ARMv8 SMMU stage-1 L3 tables are independent 4 KiB pages; do NOT require a single
+  // ~776 KiB physically contiguous buffer on 16 KiB XNU (avoids 0xdead0002 early alloc failure).
   IOBufferMemoryDescriptor *tables = IOBufferMemoryDescriptor::inTaskWithOptions (
-    kernel_task, static_cast<IOOptionBits> (kIODirectionInOut) | static_cast<IOOptionBits> (kIOMemoryPhysicallyContiguous) |
-    static_cast<IOOptionBits> (kIOMemoryMapperNone), bytes, 4096);
+    kernel_task, static_cast<IOOptionBits> (kIODirectionInOut) | static_cast<IOOptionBits> (kIOMemoryMapperNone),
+    bytes, 4096);
   gDpuLock = IOLockAlloc ();
-  if (!tables || !gDpuLock) {native_ufs_dpu_state = 0xdead0002U; return;}
+  if (!tables || !gDpuLock || tables->prepare () != kIOReturnSuccess) {native_ufs_dpu_state = 0xdead0002U; return;}
   uint64_t *l1 = static_cast<uint64_t *> (tables->getBytesNoCopy ()), *l2 = l1 + 512;
-  const uint64_t pa = tables->getPhysicalSegment (0, nullptr, kIOMemoryMapperNone);
+  IOByteCount segLen = 0;
+  const uint64_t pa = tables->getPhysicalSegment (0, &segLen, kIOMemoryMapperNone);
+  if (!pa || (pa & 0xfffU) || segLen < 4096) {native_ufs_dpu_state = 0xdead0002U; return;}
   bzero (l1, bytes);
   // Normal non-cacheable (attribute 0 = 0x44), not shareable, access flag, readable and writable at both privilege levels.
   const uint64_t attrs = (1ULL << 10) | (1ULL << 6);
@@ -364,7 +368,12 @@ static void dpuEnable (uintptr_t smmu, uintptr_t cb, uint32_t bank, uint32_t old
   l1[0] = pa | 3;
   l1[2] = 0x80000000ULL | attrs | 1;
   l1[3] = 0xc0000000ULL | attrs | 1;
-  for (uint32_t t = 0; t < slots * kDpuSlotTables; ++t) l1[(kDpuWindow >> 21) + t] = (pa + (2 + t) * 4096ULL) | 3;
+  for (uint32_t t = 0; t < slots * kDpuSlotTables; ++t) {
+    IOByteCount l3Len = 0;
+    const uint64_t l3Pa = tables->getPhysicalSegment ((2 + t) * 4096ULL, &l3Len, kIOMemoryMapperNone);
+    if (!l3Pa || (l3Pa & 0xfffU) || l3Len < 4096) {native_ufs_dpu_state = 0xdead0002U; return;}
+    l1[(kDpuWindow >> 21) + t] = l3Pa | 3;
+  }
   dpuClean (l1, bytes);
   const uint32_t old[5] = {read32 (cb, 0x20), read32 (cb, 0x24), read32 (cb, 0x10), read32 (cb, 0x30), read32 (cb, 0x38)};
   gDpuLiveCb = cb;
@@ -2722,11 +2731,11 @@ bool NativeUfsBlock::configureVerification ()
   }
   gRootDiagnostic.stage = "policy storage";
   vm_size_t tableBytes = round_page (static_cast<vm_size_t> (manifestBytes));
-  if (tableBytes < manifestBytes || tableBytes > UINT64_MAX - 4096) {
+  if (tableBytes < manifestBytes || tableBytes > UINT64_MAX - PAGE_SIZE) {
     gRootDiagnostic.stage = "policy size overflow";
     return false;
   }
-  verifiedStorageBytes = tableBytes + 4096;
+  verifiedStorageBytes = tableBytes + PAGE_SIZE;
   gRootDiagnostic.stage = "policy allocation";
   if (kmem_alloc (kernel_map, &verifiedStorage, verifiedStorageBytes,
                   static_cast<kma_flags_t> (KMA_KOBJECT | KMA_DATA), VM_KERN_MEMORY_SECURITY) != KERN_SUCCESS) {
