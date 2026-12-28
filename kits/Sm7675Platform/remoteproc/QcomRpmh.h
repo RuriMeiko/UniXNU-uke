@@ -7,6 +7,12 @@
 #define QCOM_RPMH_H
 #include <stddef.h>
 #include <stdint.h>
+/* Isolate remoteproc RPMh symbols from QcomDwc3's 8-arg QcomRpmh.c ABI. */
+#define qcom_cmd_db_find         sm7675_rp_cmd_db_find
+#define qcom_rpmh_level_index    sm7675_rp_rpmh_level_index
+#define qcom_rsc_layout          sm7675_rp_rsc_layout
+#define qcom_rpmh_active_request sm7675_rp_rpmh_active_request
+#define qcom_rpmh_finish         sm7675_rp_rpmh_finish
 #ifdef __cplusplus
 extern "C" {
 #endif

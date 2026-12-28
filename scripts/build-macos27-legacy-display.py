@@ -313,7 +313,7 @@ def compile_cpp(src, dst, extra=()):
             cmd.append(value)
         i += 1
     cmd += ['-Wall', '-Wextra', '-Werror', '-Wno-unknown-warning-option', '-Wno-unused-parameter',
-            '-Wno-unused-but-set-variable', '-Wno-unnecessary-virtual-specifier', '-Wno-c99-designator',
+            '-Wno-unused-variable', '-Wno-unused-but-set-variable', '-Wno-unnecessary-virtual-specifier', '-Wno-c99-designator',
             '-Wno-reorder-init-list', '-Wno-deprecated-enum-enum-conversion', '-I', str(ROOT / '.cache/xnu-work/osfmk'), *extra]
     run(cmd, cwd=r['directory'])
 
@@ -592,8 +592,34 @@ if hid_abi_path.is_file():
         else:
             iig_bin = iig or 'iig'
             iig_cmd = [iig_bin] if iig else ['xcrun', 'iig']
-            run(iig_cmd + ['--def', iohid / 'HIDDriverKit/IOHIDDevice.iig',
-                 '--header', hdk_dir / 'IOHIDDevice.h', '--impl', HID_OUT / 'IOHIDDevice.iig.cpp'])
+            iig_cmd += ['--def', iohid / 'HIDDriverKit/IOHIDDevice.iig',
+                        '--header', hdk_dir / 'IOHIDDevice.h', '--impl', HID_OUT / 'IOHIDDevice.iig.cpp']
+            if sys.platform.startswith('linux'):
+                # iig-port parses the .iig includes with libclang; unlike xcrun iig it has no
+                # macOS SDK fallback, so pass the kernel include set and the KERNEL prelude
+                # the way build-sheng-hid-input.py does.
+                prelude = hdk_dir / 'iig-kernel-types.h'
+                prelude.write_text('#define KERNEL 1\n#include <stdint.h>\n#include <stddef.h>\n'
+                                   '#include <IOKit/IOTypes.h>\n#include <mach/port.h>\n'
+                                   '#include <HIDDriverKit/IOHIDDeviceTypes.h>\n#undef KERNEL\n')
+                iig_includes, index = [], 0
+                arguments = r['arguments']
+                while index < len(arguments):
+                    if arguments[index] in ('-I', '-isystem', '-idirafter', '-isysroot'):
+                        path = Path(arguments[index + 1])
+                        path = path if path.is_absolute() else Path(r['directory']) / path
+                        iig_includes += [arguments[index], str(path)]
+                        index += 2
+                    elif arguments[index].startswith('-I'):
+                        iig_includes.append(arguments[index])
+                        index += 1
+                    else:
+                        index += 1
+                iig_cmd += ['--framework-name', 'HIDDriverKit', '--', '-x', 'c++', '-std=gnu++2b',
+                            '-D__IIG=1', '-DDRIVERKIT_PRIVATE=1', '-DPRIVATE_WIFI_ONLY=1',
+                            '-D__LP64__=1', '-ffreestanding', '-I', str(hid_inc), *iig_includes,
+                            '-I', f'{macsdk}/usr/include', '-include', str(prelude)]
+            run(iig_cmd, cwd=r['directory'])
         hdk_lines = (hdk_dir / 'IOHIDDevice.h').read_text().splitlines()
         import re as _re
         in_args = False
@@ -984,6 +1010,15 @@ if (KITS / 'UkeVideoProbe.cpp').is_file() and (iris_dir / 'src/IrisCore.c').is_f
     run(['xcrun', 'clang', '-target', TRIPLE, '-isysroot', sdk, '-c', video_asm, '-o', video_fw_obj])
     extra_objects.append(video_fw_obj)
     print(f'Video(SM7675/QcomIris): compiled {len(iris_c)} C + 5 C++ + firmware ({video_fw.stat().st_size} B, sha256={sha(video_fw)[:16]})')
+else:
+    # LegacyDisplayProbe calls uke_video_probe(); without the Iris firmware/sources
+    # the probe object is not built, so provide a no-op default instead of leaving
+    # the kernel link with an unresolved weak-import pointer-auth symbol.
+    stub = OUT / 'UkeVideoProbeStub.cpp'
+    stub.write_text('extern "C" void uke_video_probe(void) {}\n')
+    compile_cpp(stub, OUT / 'UkeVideoProbeStub.o', ())
+    extra_objects.append(OUT / 'UkeVideoProbeStub.o')
+    print('Video(SM7675/QcomIris): inputs absent; linking no-op uke_video_probe stub')
 
 keystore_source = ROOT / 'kits/uke/KeyStoreProbe.cpp'
 compile_cpp(keystore_source, OUT / 'KeyStoreProbe.o', ('-I', str(ROOT / 'drivers/AppleKeyStoreState')))

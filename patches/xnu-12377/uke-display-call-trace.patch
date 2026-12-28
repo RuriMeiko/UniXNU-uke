@@ -1,26 +1,26 @@
 --- a/iokit/Kernel/IOUserClient.cpp
 +++ b/iokit/Kernel/IOUserClient.cpp
-@@ -6635,6 +6635,7 @@
-  */
+@@ -6656,3 +6656,8 @@
  extern "C" {
  void (*sheng_ioconnect_hook)(void *client, uint32_t selector, uint64_t entered, uint64_t locked, uint64_t returned);
++#if XNU_NATIVE_LEGACY_DISPLAY
 +void native_legacy_method_trace(IOUserClient *, uint32_t, const IOExternalMethodArguments *, uint32_t, unsigned) __attribute__((weak_import));
++#else
++void native_legacy_method_trace(IOUserClient *, uint32_t, const IOExternalMethodArguments *, uint32_t, unsigned) {}
++#endif
  }
- 
- IOReturn
-@@ -6644,6 +6645,7 @@
+@@ -6663,6 +6668,7 @@
+ 	IOReturn ret;
  	void (*hook)(void *, uint32_t, uint64_t, uint64_t, uint64_t) = sheng_ioconnect_hook;
  	const uint64_t entered = hook ? mach_absolute_time() : 0;
  
 +	if (&native_legacy_method_trace) native_legacy_method_trace(this, selector, args, 0, 0);
  	ipcEnter(defaultLocking ? (defaultLockingSingleThreadExternalMethod ? kIPCLockWrite : kIPCLockRead) : kIPCLockNone);
  	const uint64_t locked = hook ? mach_absolute_time() : 0;
- 	if (uc2022) {
-@@ -6652,7 +6654,8 @@
+@@ -6672,6 +6678,7 @@
  		ret = externalMethod(selector, args);
  	}
  	ipcExit(defaultLocking ? (defaultLockingSingleThreadExternalMethod ? kIPCLockWrite : kIPCLockRead) : kIPCLockNone);
- 	unixnu_note_uc_call(this, selector, args, ret);
 +	if (&native_legacy_method_trace) native_legacy_method_trace(this, selector, args, (uint32_t)ret, 1);
  	if (hook) {
  		hook(this, selector, entered, locked, mach_absolute_time());

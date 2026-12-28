@@ -77,6 +77,26 @@ For a fresh checkout:
   `vendor_boot_a`, `boot_b`, `vendor_boot_b`), set slot A (`fastboot set_active a`),
   and reboot. Do not wipe `userdata`.
 
+### Linux kernel runner (no Xcode/macOS)
+
+The arm64e kernels for both profiles can be cross-built on Linux x86_64 with the
+lightweight layer in `UniXNU/scripts/linux`:
+
+```sh
+cd ../UniXNU
+sudo env UNIXNU_TOOLCHAIN=/opt/unixnu-linux python3 scripts/linux/setup-toolchain.py \
+  --llvm-config /usr/bin/llvm-config
+cd ../UniXNU-uke
+tools/linux-runner.sh check
+tools/linux-runner.sh build macos   # or: tools/linux-runner.sh build ipados
+```
+
+The wrapper selects the board and runs `./unixnu build kernel`; a fresh checkout
+also needs the bootstrap/prelink candidate, Apple references/IPSW and locked
+driver sources, which `.github/workflows/allinone.yml` prepares on `ubuntu-latest`.
+See [Linux runner](docs/allinone/LINUX-RUNNER.md) for the full flow, cache keys
+and current limitations.
+
 ## Documentation
 
 - [Building](https://unixnu.com/building)
@@ -84,5 +104,6 @@ For a fresh checkout:
 - [Device-tree specification](https://unixnu.com/porting/device-tree)
 - [Component catalog](https://unixnu.com/reference/components)
 - [Uke porting progress](docs/PROGRESS.md)
+- [Linux kernel runner](docs/allinone/LINUX-RUNNER.md)
 - [Uke iPadOS 27 GPU notes](docs/GPU-IOS27.md)
 - [Uke repository conventions](AGENTS.md)

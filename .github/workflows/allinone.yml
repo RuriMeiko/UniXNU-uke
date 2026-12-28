@@ -7,13 +7,12 @@ name: allinone
 #   macos  -> boards/macos/board.toml  + configs/uke_macos27_defconfig
 #             (macOS 27.3 / 26C5035r, 16 KiB)
 #
-# The kernel build drives xnu with xcodebuild and Apple's MIG, so both profiles
-# run on a macOS 26 runner (Xcode 26.x; macos-14 / Xcode 15.4 is too old).
-# macos-26-intel is the standard Intel image: the arm64 macOS pool is often
-# capacity-constrained ("job was not acquired by Runner"), while the build
-# cross-compiles the arm64/arm64e kernel and does not require an arm64 host.
-# The Linux job only validates shells, board TOML and tooling and needs
-# neither the UniXNU checkout nor private inputs.
+# The kernel matrix runs on Ubuntu through UniXNU's lightweight Linux layer
+# (scripts/linux): a patched upstream clang for XNU's __builtin_xnu_type_*
+# builtins, cctools-port ld64/Mach-O tools, mig/iig, lzfse and xcrun/plutil/
+# codesign shims. No Xcode or macOS runner is needed; the arm64/arm64e kernel
+# is cross-built. The toolchain is cached after its first build, and the Linux
+# validation job needs neither the UniXNU checkout nor private inputs.
 #
 # Secrets: none are required. The kernel build fetches the public Apple
 # references and the profile IPSW through ./unixnu. Private inputs for local
@@ -60,8 +59,6 @@ permissions:
 
 env:
   CACHE_SCHEMA: v1
-  HOMEBREW_NO_AUTO_UPDATE: 1
-  HOMEBREW_NO_INSTALL_CLEANUP: 1
 
 jobs:
   validate:
@@ -81,7 +78,7 @@ jobs:
       - name: Check shell syntax and board TOML
         working-directory: UniXNU-uke
         run: |
-          bash -n scripts/use-board.sh tools/uke.sh
+          bash -n scripts/use-board.sh tools/uke.sh tools/linux-runner.sh
           python3 - <<'PY'
           import pathlib, tomllib
           root = pathlib.Path('.')
@@ -107,7 +104,7 @@ jobs:
         run: tools/uke.sh check
 
   kernel:
-    runs-on: macos-26-intel
+    runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
       fail-fast: false
@@ -120,8 +117,7 @@ jobs:
             defconfig: uke_macos27_defconfig
             board: boards/macos/board.toml
     env:
-      HOST_COMPAT_CFLAGS: ''
-      HOST_COMPAT_LIBS: ''
+      UNIXNU_TOOLCHAIN: ${{ github.workspace }}/unixnu-linux
     steps:
       - name: Check out the device repository
         uses: actions/checkout@v4
@@ -141,12 +137,54 @@ jobs:
         working-directory: UniXNU
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Restore the Homebrew downloads
-        uses: actions/cache@v4
+      # The host packages come from apt, not from the toolchain cache, so they
+      # have to be installed even when the cached toolchain is restored.
+      - name: Install the host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config ninja-build cmake flex bison \
+            python3 python3-dev xz-utils bzip2 cpio rsync curl wget ca-certificates \
+            git patch clang lld llvm-dev libclang-dev libssl-dev zlib1g-dev \
+            libbsd-dev uuid-dev tcsh unifdef mtools device-tree-compiler
+
+      # Restore and save are separate steps so a failed first build still saves
+      # the expensive toolchain for the next attempt. The installer is
+      # idempotent: on a cache hit it only installs /usr/bin shims and checks
+      # the cached tools.
+      - name: Restore the Linux toolchain cache
+        id: toolchain
+        uses: actions/cache/restore@v4
         with:
-          path: ~/Library/Caches/Homebrew
-          key: brew-${{ runner.os }}-${{ hashFiles('UniXNU-uke/.github/workflows/allinone.yml') }}
-          restore-keys: brew-${{ runner.os }}-
+          path: ${{ github.workspace }}/unixnu-linux
+          key: unixnu-linux-toolchain-${{ hashFiles('UniXNU/scripts/linux/**') }}
+
+      - name: Install the Linux toolchain
+        id: toolchain_install
+        working-directory: UniXNU
+        run: |
+          set -eux
+          LLVM_CONFIG=/usr/bin/llvm-config
+          if [ ! -x "$LLVM_CONFIG" ]; then
+            LLVM_CONFIG="$(command -v llvm-config)"
+          fi
+          echo "LLVM_CONFIG=$LLVM_CONFIG" >> "$GITHUB_ENV"
+          sudo env UNIXNU_TOOLCHAIN="$UNIXNU_TOOLCHAIN" python3 scripts/linux/setup-toolchain.py \
+            --package-manager none --llvm-config "$LLVM_CONFIG" "$UNIXNU_TOOLCHAIN"
+          sudo chown -R "$(id -u):$(id -g)" "$UNIXNU_TOOLCHAIN"
+
+      - name: Save the Linux toolchain cache
+        if: always() && steps.toolchain.outputs.cache-hit != 'true' && steps.toolchain_install.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/unixnu-linux
+          key: unixnu-linux-toolchain-${{ hashFiles('UniXNU/scripts/linux/**') }}
+
+      - name: Check the Linux toolchain
+        working-directory: UniXNU
+        run: |
+          UNIXNU_TOOLCHAIN="$UNIXNU_TOOLCHAIN" python3 scripts/linux/setup-toolchain.py \
+            --check --llvm-config "$LLVM_CONFIG"
 
       - name: Restore the build tree
         uses: actions/cache@v4
@@ -154,27 +192,25 @@ jobs:
           path: |
             UniXNU/out
             UniXNU-uke/.cache
-          key: unixnu-allinone-${{ env.CACHE_SCHEMA }}-${{ matrix.profile }}-${{ steps.base.outputs.sha }}-${{ hashFiles('UniXNU-uke/boards/**', 'UniXNU-uke/board.toml', 'UniXNU-uke/feeds.toml', 'UniXNU-uke/unixnu.lock', 'UniXNU-uke/configs/**', 'UniXNU-uke/scripts/**', 'UniXNU-uke/patches/**', 'UniXNU-uke/package/**', 'UniXNU-uke/drivers/**', 'UniXNU-uke/kits/**', 'UniXNU/patches/**', 'UniXNU-uke/.github/workflows/allinone.yml') }}
+          key: unixnu-allinone-linux-${{ env.CACHE_SCHEMA }}-${{ matrix.profile }}-${{ steps.base.outputs.sha }}-${{ hashFiles('UniXNU-uke/boards/**', 'UniXNU-uke/board.toml', 'UniXNU-uke/feeds.toml', 'UniXNU-uke/unixnu.lock', 'UniXNU-uke/configs/**', 'UniXNU-uke/scripts/**', 'UniXNU-uke/patches/**', 'UniXNU-uke/package/**', 'UniXNU-uke/drivers/**', 'UniXNU-uke/kits/**', 'UniXNU/patches/**', 'UniXNU-uke/.github/workflows/allinone.yml') }}
 
       - name: Report the runner toolchain
         run: |
-          sw_vers
-          uname -m
-          xcodebuild -version
-          xcode-select -p
-          xcrun -sdk iphoneos -find mig || echo 'mig not found for iphoneos'
-
-      - name: Install the host tools
-        run: |
-          brew install cmake ninja unifdef llvm mtools dtc
-          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
-          echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
-
-      - name: Verify the tools unixnu checks for
-        run: |
-          for tool in git make clang cmake ninja unifdef mtools dtc xcodebuild; do
+          set -x
+          uname -a
+          . /etc/os-release && echo "$PRETTY_NAME"
+          python3 --version
+          clang --version | head -n 1
+          "$UNIXNU_TOOLCHAIN/llvm/bin/clang" --version | head -n 1
+          export XNU_TOOLCHAIN_BIN="$UNIXNU_TOOLCHAIN/CommandLineTools/usr/bin $UNIXNU_TOOLCHAIN/XcodeDefault.xctoolchain/usr/bin"
+          xcrun --version
+          xcrun -find clang
+          xcrun -find mig
+          xcrun -find ld
+          for tool in git make clang cmake ninja unifdef mformat mcopy dtc llvm-objcopy llvm-ar llvm-nm; do
             printf '%-10s %s\n' "$tool" "$(command -v "$tool" || echo MISSING)"
           done
+          ls -l "$UNIXNU_TOOLCHAIN/bin/lzfse" "$UNIXNU_TOOLCHAIN/CommandLineTools/usr/libexec/migcom"
 
       - name: Select the ${{ matrix.profile }} board
         working-directory: UniXNU-uke
@@ -187,7 +223,7 @@ jobs:
         working-directory: UniXNU
         run: |
           ./unixnu fetch sm7675 xnu libplatform libdispatch AvailabilityVersions libpthread \
-                          corecrypto-2023 IOStorageFamily -D ../UniXNU-uke
+                          corecrypto-2023 IOStorageFamily IOHIDFamily -D ../UniXNU-uke
 
       - name: Fetch the target IPSW members
         working-directory: UniXNU
@@ -235,13 +271,12 @@ jobs:
       - name: Fetch locked Linux driver sources
         working-directory: UniXNU-uke
         run: |
-          set -x
+          set -eux
           for script in drivers/QcomIris/tools/fetch-sources.py \
                         "$UKE_OUT_DIR/tree/drivers/Ath12kWifi/tools/fetch-sources.py"; do
-            if [ -f "$script" ]; then
-              echo "== $script"
-              python3 "$script"
-            fi
+            test -f "$script"
+            echo "== $script"
+            python3 "$script"
           done
 
       - name: Seed the display ABI observation cache
@@ -292,7 +327,11 @@ jobs:
           if [ -n "$OUT" ] && [ -f "$OUT/kernel/kernel.macho" ]; then
             cp "$OUT/kernel/kernel.macho" ../artifacts-${{ matrix.profile }}/
             cp "$OUT/kernel/kernel.json" ../artifacts-${{ matrix.profile }}/ 2>/dev/null || true
-            shasum -a 256 "$OUT/kernel/kernel.macho" | tee ../artifacts-${{ matrix.profile }}/kernel.macho.sha256
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum "$OUT/kernel/kernel.macho" | tee ../artifacts-${{ matrix.profile }}/kernel.macho.sha256
+            else
+              shasum -a 256 "$OUT/kernel/kernel.macho" | tee ../artifacts-${{ matrix.profile }}/kernel.macho.sha256
+            fi
           else
             echo "kernel.macho was not produced" | tee ../artifacts-${{ matrix.profile }}/MISSING.txt
           fi

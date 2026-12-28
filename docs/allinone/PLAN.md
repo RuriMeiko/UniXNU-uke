@@ -26,7 +26,7 @@
 
 | Hạng mục | Trạng thái | Bằng chứng |
 |---|---|---|
-| CI matrix dual-profile | 🟡 đã thêm, chưa chạy xanh trên GitHub | `.github/workflows/allinone.yml` (validate + kernel ipados/macos, output format-2) |
+| CI matrix dual-profile | 🟡 đã thêm, chưa chạy xanh trên GitHub | `.github/workflows/allinone.yml` (validate + kernel ipados/macos trên `ubuntu-latest` bằng `scripts/linux`, output format-2); xem `LINUX-RUNNER.md` |
 | `tools/uke.sh` | ✅ | `status`, `board`, `list`, `check`, `build`, `all`; check 5 bước |
 | Recovery / setup inputs | ✅ | `RECOVERY.md`, `SETUP-INPUTS.md` |
 | Sync shared fixes macOS | 🟡 code đã port, chờ test máy | `SHARED-SYNC.md`; 5 commit (GPU ZAP, UFS 16K, audio 24-bit, sleep weak symbol) |
@@ -55,7 +55,8 @@ Baseline hiện tại của nhánh `ruri/allinone`:
    - `boards/macos` → macOS 27.3, ưu tiên desktop / hiệu năng / terminal / IDE.
    - Cùng chung driver, kit, DTS, firmware list, script CI; khác `board.toml`, `configs/`, policy root, userdata/IPSW.
 2. **Một lệnh build** cho mỗi target (và tiến tới một lệnh build both), chạy bằng GitHub Actions
-   macOS runner (Xcode/MIG) + bước package/payload trên Linux/macOS.
+   Linux runner (`ubuntu-latest`, toolchain nhẹ `scripts/linux`) cho kernel + bước package/payload
+   trên Linux/macOS.
 3. **Gói tính năng Apple Services** (từ iAuth): đăng nhập Apple Account + 2FA, iCloud,
    App Store, cài IPA, FairPlay import; nhúng thẳng vào image thay vì cần Sileo/`/var/jb`.
 4. **Lớp tiện ích kiểu iDroid**: cài IPA bằng share-sheet/Files, thư mục chia sẻ Android↔iOS,
@@ -117,15 +118,17 @@ Quy tắc:
 
 ### 3.3 Build & CI
 
-- Một entrypoint `tools/uke.sh build [ipados|macos|all]`:
+- Một entrypoint `tools/uke.sh build [ipados|macos|all]`; trên Linux dùng thêm wrapper
+  `tools/linux-runner.sh install|check|build <profile>` (xem `docs/allinone/LINUX-RUNNER.md`):
   1. `scripts/use-board.sh <profile>`
   2. `./unixnu defconfig ...` / `fetch` / `build kernel` / `build payload` / `package`
   3. Xuất `boot.img`, `vendor_boot.img`, userdata/root image, manifest SHA-256, changelog.
-- CI GitHub Actions:
-  - matrix `ipados`, `macos`;
-  - job macOS runner cho kernel (`xcodebuild`/MIG) + job Linux cho payload/package;
-  - cache `out/`, `.cache/`, Homebrew;
-  - artifact: kernel, boot/vendor_boot, reports, `porting.toml` check.
+- CI GitHub Actions (`.github/workflows/allinone.yml`):
+  - `validate` trên Ubuntu: syntax shell, board/defconfig, `tools/uke.sh check`;
+  - matrix `ipados`, `macos` trên `ubuntu-latest`: cài toolchain Linux nhẹ (`scripts/linux/setup-toolchain.py`),
+    bootstrap/prelink rồi build kernel bằng `./unixnu build kernel`;
+  - cache toolchain theo hash `UniXNU/scripts/linux/**`, cache `out/` + `.cache/` theo sha core và file device;
+  - artifact: `ipados-kernel`, `macos-kernel` kèm logs/SHA-256; `porting.toml` check.
 - Inputs riêng không commit: IPSW 27.0.1 24A446 + 27.3 26C5035r, trust cache, Data seed,
   unique chip ID, gen71100/modem/ADSP/WCN6750/ODM firmware, root policy tables.
 
@@ -170,8 +173,8 @@ Quy tắc:
 - [x] Đồng bộ các commit dùng chung mới từ `UniXNU-uke-macOS` (Wi-Fi sleep/scan, UFS coherent/sleep,
       USB3, display stubs, Adreno740/GopFramebuffer pins) vào nhánh tích hợp **mà không làm gãy iPadOS**.
   → chi tiết trong `SHARED-SYNC.md`.
-- [x] Thêm workflow CI matrix `ipados` + `macos` (kernel trên macOS runner, validate trên Linux).
-  🟡 chờ run xanh đầu tiên trên GitHub.
+- [x] Thêm workflow CI matrix `ipados` + `macos` (kernel trên Linux runner `ubuntu-latest` qua `scripts/linux`, validate trên Ubuntu).
+  🟡 chờ run xanh đầu tiên trên GitHub; chi tiết `docs/allinone/LINUX-RUNNER.md`.
 - [x] Viết `tools/uke.sh` cho build/package/profile switch.
 - [x] Tạo backup/restore runbook (`docs/allinone/RECOVERY.md`) + `SETUP-INPUTS.md`.
 - [x] `python3 scripts/porting-record.py check --device .` pass (21 areas).
@@ -236,7 +239,7 @@ Quy tắc:
 | FairPlay cần authorization của tài khoản (không tự sinh) | Thấp | Ghi rõ giới hạn; importer `.fpauth`; test app universal trước |
 | Dữ liệu bị mất khi đổi OS/dual-boot | Cao | Backup GPT/partition; tách container; `RECOVERY.md`; mặc định không wipe userdata |
 | Fork drift (nhiều fork, tác giả đơn lẻ) | Trung bình | `UPSTREAM.md` + sync script; ghi pin commit trong FEEDS/UPSTREAM |
-| Cần macOS/Xcode runner cho kernel | Trung bình | GitHub Actions `macos-latest`; cache `out/`; giữ job Linux cho payload/package |
+| Cần macOS/Xcode runner cho kernel | Thấp | Kernel đã build trên Linux bằng `scripts/linux` + `tools/linux-runner.sh` (CI `ubuntu-latest`, matrix 2 profile); macOS chỉ còn cho `hdiutil`/package/seed-data-grow |
 
 ## 6. Việc làm ngay (M1 batch 1)
 

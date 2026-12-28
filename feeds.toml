@@ -62,14 +62,14 @@ local = "drivers/NativeNovatekTouch"
 name = "Ath12kWifi"
 kind = "driver"
 git = "https://github.com/Allenwdk/Ath11kWifi.git"
-commit = "e5b8e714625c5fcf9c872a333f233f8eb363c486"
+commit = "e010a7a7f7653f02468a5921ef2d15cd19bb37cd"
 
 # Upstream CPU/GPU synchronization, with Uke integration retained.
 [[source]]
 name = "ArmCpu"
 kind = "driver"
 git = "https://github.com/Allenwdk/ArmCpu.git"
-commit = "694240fdd1aabf78c1ffda004023211b58beb40f"
+commit = "c76965a1afa9b6f288ad4e53a70f6b06b6422c7d"
 
 # Upstream CPU/GPU synchronization, with Uke integration retained.
 [[source]]
@@ -84,11 +84,11 @@ kind = "driver"
 git = "https://github.com/Allenwdk/ArmDTPlatform.git"
 commit = "e8bd8d5de395c6cbc00d762c1bef57dbd15a448d"
 
+# Board-owned XnuPrelink kit (reference-names naming table + reference matcher).
 [[source]]
 name = "XnuPrelink"
 kind = "kit"
-git = "https://github.com/Allenwdk/XnuPrelink.git"
-commit = "1cf697a25054c2a63948e86fa3600727d88dd453"
+local = "kits/XnuPrelink"
 
 # Uke Data writeback and force-unit-access completion.
 [[source]]
@@ -115,7 +115,7 @@ commit = "c61ff9f3146feb7fdddbd3d573ed2a8b668d68a1"
 name = "QcaBluetooth"
 kind = "driver"
 git = "https://github.com/Allenwdk/QcaBluetooth.git"
-commit = "fa528145aee3073c47533d74ea260eb2818b6b63"
+commit = "eff7dcb275a54bc131268ac88565f6702e1f814c"
 
 [[source]]
 name = "QcomIris"

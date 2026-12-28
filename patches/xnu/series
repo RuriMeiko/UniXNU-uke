@@ -1,4 +1,8 @@
 # macOS device patch series, application order.
+# Upstream LLVM (the Linux toolchain) rejects Apple clang's fourth __ptrauth
+# argument ("authenticates-null-values"); keep the key and string diversity.
+../xnu-12377/native-ptrauth-null-portability.patch
+
 # native-smp-secondary-bcm2837: the SoC tree's own native-smp-secondary.patch is written for
 # xnu-10063. On xnu-12377 its board_config.h hunk is already satisfied (BCM2837 carries
 # MAX_CPUS 8 / MAX_CPU_CLUSTERS 2); only the MPIDR core-numbering fix is still needed, so that

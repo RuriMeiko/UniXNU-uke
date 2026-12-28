@@ -3,6 +3,7 @@
 # Dùng: tools/uke.sh board <ipados|macos> | status | list | check
 #       tools/uke.sh build <ipados|macos> [kernel|payload|package]
 #       tools/uke.sh all [kernel|payload|package]
+# Linux không cần Xcode: tools/linux-runner.sh install|check|build.
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -29,6 +30,8 @@ Usage:
                                           Chọn board rồi gọi UniXNU (cần ../UniXNU)
   tools/uke.sh all [kernel|payload|package]
                                           Build lần lượt ipados rồi macos
+  tools/linux-runner.sh install|check|build <ipados|macos> [...]
+                                          Lớp build nhẹ trên Linux (không cần Xcode)
 EOF
 }
 
@@ -80,8 +83,8 @@ cmd_list() {
 }
 
 cmd_check() {
-  echo "[1/5] bash -n scripts/use-board.sh tools/uke.sh"
-  bash -n "$repo/scripts/use-board.sh" "$repo/tools/uke.sh"
+  echo "[1/5] bash -n scripts/use-board.sh tools/uke.sh tools/linux-runner.sh"
+  bash -n "$repo/scripts/use-board.sh" "$repo/tools/uke.sh" "$repo/tools/linux-runner.sh"
 
   echo "[2/5] TOML boards/feeds + cấu trúc board/config"
   python3 - "$repo" <<'PY'

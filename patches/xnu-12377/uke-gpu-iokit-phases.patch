@@ -35,7 +35,7 @@
  
  	return err;
  }
-@@ -6644,17 +6656,23 @@
+@@ -6664,8 +6664,13 @@
  	IOReturn ret;
  	void (*hook)(void *, uint32_t, uint64_t, uint64_t, uint64_t) = sheng_ioconnect_hook;
  	const uint64_t entered = hook ? mach_absolute_time() : 0;
@@ -49,12 +49,10 @@
  	const uint64_t locked = hook ? mach_absolute_time() : 0;
 +	if (gpu_hook) gpu_hook(this, 0, 2, selector, gpu_locking, gpu_entered, 0);
  	if (uc2022) {
- 		ret = ((IOUserClient2022 *) this)->externalMethod(selector, (IOExternalMethodArgumentsOpaque *) args);
- 	} else {
+@@ -6674,6 +6679,7 @@
  		ret = externalMethod(selector, args);
  	}
  	ipcExit(defaultLocking ? (defaultLockingSingleThreadExternalMethod ? kIPCLockWrite : kIPCLockRead) : kIPCLockNone);
- 	unixnu_note_uc_call(this, selector, args, ret);
 +	if (gpu_hook) gpu_hook(this, 0, 3, selector, gpu_locking, gpu_entered, uint32_t(ret));
  	if (&native_legacy_method_trace) native_legacy_method_trace(this, selector, args, (uint32_t)ret, 1);
  	if (hook) {

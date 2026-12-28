@@ -7,10 +7,13 @@
   - `./tools/uke.sh check` → syntax/test nhẹ local
   - `./tools/uke.sh build ipados|macos` → gọi `unixnu build kernel/payload/package`
   - `./tools/uke.sh status` → in branch, board, os_profile, pins
-- [x] **B02** CI matrix `.github/workflows/allinone.yml` (đã thêm; chờ run xanh đầu tiên):
-  - macos-latest: build kernel cho `uke_ipados27_defconfig` + `uke_macos27_defconfig`
-  - linux: check script + package test
-  - artifact tên rõ `ipados-*`, `macos-*`
+- [x] **B02** CI matrix `.github/workflows/allinone.yml` + lớp Linux nhẹ (đã thêm; chờ run xanh đầu tiên):
+  - `ubuntu-latest` matrix `ipados`/`macos`: build kernel cho `uke_ipados27_defconfig` +
+    `uke_macos27_defconfig` bằng `scripts/linux` (clang patched, cctools ld64, MIG, iig, lzfse, shims),
+    wrapper `tools/linux-runner.sh install|check|build <profile>`
+  - cache toolchain theo hash `UniXNU/scripts/linux/**`, cache build tree `out/` + `.cache/`
+  - validate Ubuntu: shell syntax, board/defconfig, `tools/uke.sh check`
+  - artifact `ipados-kernel`, `macos-kernel` kèm logs + SHA-256; chi tiết `docs/allinone/LINUX-RUNNER.md`
 - [x] **B03** `docs/allinone/RECOVERY.md`: backup GPT/partition, lưu stock boot/vendor_boot,
   flash bốn partition, `set_active`, về Android, cứu bootloop.
 - [x] **B04** Đồng bộ shared fixes từ `UniXNU-uke-macOS/main` (chi tiết trong `SHARED-SYNC.md`;

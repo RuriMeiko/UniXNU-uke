@@ -69,9 +69,13 @@ grep -m1 '^os_profile' board.toml
 
 ## Build host
 
-- **Kernel**: cần macOS + Xcode/MIG (GitHub Actions `macos-latest`/`macos-26`).
-- **Package/payload**: Linux hoặc macOS; một số bước `hdiutil`/seed-data-grow cần macOS.
-- Nên dùng CI matrix thay vì build tay trên một máy; cache `out/` + `.cache/`.
+- **Kernel**: build được trên **Linux x86_64** không cần Xcode/macOS nhờ lớp nhẹ
+  `UniXNU/scripts/linux` (clang có `__builtin_xnu_type_*`, cctools ld64, MIG, iig, lzfse,
+  shim `xcrun`/`plutil`/`codesign`) và wrapper `tools/linux-runner.sh`; CI chạy
+  `ubuntu-latest` cho cả `ipados` và `macos` (xem `docs/allinone/LINUX-RUNNER.md`).
+- **Package/payload**: Linux hoặc macOS; một số bước `hdiutil`/seed-data-grow vẫn cần macOS.
+- Nên dùng CI matrix thay vì build tay trên một máy; cache toolchain Linux theo
+  `UniXNU/scripts/linux/**` và cache `out/` + `.cache/` theo sha core + file device.
 
 ## License
 

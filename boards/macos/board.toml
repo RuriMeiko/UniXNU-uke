@@ -283,7 +283,7 @@ archives = [
   # fallback passes no --policy-dir and leaves the order implicit. The archive it writes is
   # {tree}/build/sheng-source-storage/libShengSourceStorage.a, which CONFIG_XNU_EXTRA_LD_ARCHIVES
   # force-loads — the same wiring Allenwdk/UniXNU-uke uses on this device.
-  "build-sheng-source-storage.py --policy-dir {tree}/scripts/policies/26C5035r",
+  "build-sheng-source-storage.py --policy-dir scripts/policies/26C5035r",
   # WITHOUT build-arm-driver.py NativeUfs --unverified: the classic driver above, superseded.
   # WITHOUT build-ufs-original-bindings.py: it binds IOBlockStorageDevice from a *prelinked* candidate
   # and insists the plan's original_sha256 equals kernelcache.release.ipad7 (f18b4df8… in the script),

@@ -8,8 +8,10 @@ Quy tắc:
   bảng hash root policy hay `local.toml`/`unixnu.local.toml`. Chỉ commit config, script, patch,
   hash pin và (khi cần) header policy đã ký.
 - `.gitignore` của device repo đã bỏ qua `*.ipsw`, `*.dmg`, `*.im4p`, `*.img`, `*.bin`, `*.mbn`,
-  `*.fw`, `*.macho`, `*.dtb`, `.cache/`, `local.toml`, `scripts/policies/26C5035r/` và
-  `scripts/policies/macos-27.3-uke/` (xem chú thích trong `.gitignore`).
+  `*.fw`, `*.macho`, `*.dtb`, `.cache/`, `local.toml`, và phần lớn `scripts/policies/26C5035r/`
+  cùng `scripts/policies/macos-27.3-uke/`; riêng 9 header đã ký (`manifest.header.bin`,
+  `trusted-key.bin`, `verification.json`) của cả hai thư mục được đưa vào Git qua ngoại lệ trong
+  `.gitignore` (các `hashes.bin` vẫn là input local).
 - Thiết bị thật nằm trong workspace `~/projects/unixnu-uke-allinone`; đường dẫn dưới đây chỉ là ví dụ.
 
 ## 1. Phân biệt hai file cấu hình local
@@ -64,8 +66,8 @@ file bắt buộc/tùy chọn và hash chính xác.
 | Thành phần IPSW cần | `KernelCache`, `DeviceTree`, `StaticTrustCache`, `Cryptex1,SystemTrustCache`, `Cryptex1,AppTrustCache`; thêm `OS`, `Cryptex1,SystemOS`, `Cryptex1,AppOS` khi dựng userdata |
 | Kernelcache | `kernelcache.decompressed` (mac17j, 124,518,400 B); pin `kernelcache_sha256` = `d1003b5143ffd88439b4d45b6017f587171cfe6855660bed05370a2ea5db9fe9` trong `boards/macos/board.toml` |
 | Trust cache | 3 trust cache trong IPSW (`StaticTrustCache`, `Cryptex1,SystemTrustCache`, `Cryptex1,AppTrustCache`) + owner trust bundle (`owner-trust.bundle`, dựng từ runtime) |
-| Data seed | Packed Data seed cho macOS (`.dbr`), tạo bằng core `UniXNU/scripts/make-macos-data-seed.py` hoặc runtime builder; **UUID phải khớp** `CONFIG_XNU_OWNER_DATA_VOLUME_UUID` của defconfig đang dùng. Lưu ý: `configs/uke_macos27_defconfig` ghi UUID `292E72B9-7594-431D-ADBC-2D354CC918DD`, còn `configs/uke-macos_defconfig` ghi `BB2462E2-040E-4F82-9C69-CACB7A872551` (board `[payload.runtime]` mô tả seed 210 GiB/UUID `BB2462E2…`); kiểm tra `CONFIG_XNU_OWNER_DATA_VOLUME_UUID` trước khi `build payload` |
-| Root policies + hash tables | Thư mục `scripts/policies/26C5035r/{OS,SystemOS,App}/`: 9 file header đã ký (`manifest.header.bin`, `trusted-key.bin`, `verification.json`) + 3 bảng hash `hashes.bin` bị Git ignore (OS ~108.0 MiB, SystemOS ~21.7 MiB, App ~0.4 MiB) dùng làm `.vroot` trong `userdata` (`boards/macos/board.toml [userdata.objects]`). Trong nhánh tham chiếu `UniXNU-uke-macOS`, 9 header được track; nếu checkout hiện tại chưa có thư mục này, chép/khôi phục 9 file từ đó (hoặc dựng lại bằng core `UniXNU/scripts/make-root-policies.py` trên macOS) — không bịa lại chữ ký. Bảng `hashes.bin` luôn là input local |
+| Data seed | Packed Data seed cho macOS (`.dbr`), tạo bằng core `UniXNU/scripts/make-macos-data-seed.py` hoặc runtime builder; **UUID phải khớp** `CONFIG_XNU_OWNER_DATA_VOLUME_UUID` của defconfig đang dùng. Cả `configs/uke_macos27_defconfig` và `configs/uke-macos_defconfig` dùng UUID `BB2462E2-040E-4F82-9C69-CACB7A872551` (board `[payload.runtime]` mô tả seed 210 GiB/UUID `BB2462E2…`); kiểm tra `CONFIG_XNU_OWNER_DATA_VOLUME_UUID` trước khi `build payload`. UUID `292E72B9-7594-431D-ADBC-2D354CC918DD` chỉ còn dùng cho profile iPadOS/24A446 |
+| Root policies + hash tables | Hai thư mục: `scripts/policies/26C5035r/{OS,SystemOS,App}/` (board dùng cho `--policy-dir` và `.vroot` userdata) và bản mirror `scripts/policies/macos-27.3-uke/{OS,SystemOS,App}/` (core resolve root policy theo tên `os_profile` khi preflight). Cả hai chứa 9 file header đã ký giống nhau (`manifest.header.bin`, `trusted-key.bin`, `verification.json`) và **đã được track** trong Git nhờ ngoại lệ `.gitignore`; riêng 3 bảng hash `hashes.bin` bị Git ignore (OS ~108.0 MiB, SystemOS ~21.7 MiB, App ~0.4 MiB) dùng làm `.vroot` trong `userdata` (`boards/macos/board.toml [userdata.objects]`). Không bịa lại chữ ký; bảng `hashes.bin` luôn là input local |
 | Root metadata | `[root]` trong `boards/macos/board.toml`: UUID + sha256 của OS/SystemOS/App images; `[ipsw.sha256]` pin từng member IPSW |
 
 ## 3. Mẫu `local.toml` (device repo, module overrides)
@@ -161,9 +163,11 @@ git ls-files | grep -E '\.(ipsw|dmg|img|dbr|macho)$|(^|/)local\.toml$' && echo '
 
 ### 6.1 Workflow `allinone.yml` (kernel matrix + validate Linux)
 
-**Không cần secret nào.** Workflow chỉ dùng runner public để fetch Apple references/IPSW công
-khai qua `./unixnu` và checkout core `RuriMeiko/UniXNU` (cần repo đọc được bởi Actions; nếu
-private thì dùng token mặc định của Actions). Không có đường dẫn secret nào được bịa trong workflow.
+**Không cần secret nào.** Workflow dùng runner public (`ubuntu-latest`) để build kernel cả hai
+profile bằng lớp Linux nhẹ của core (`scripts/linux`), fetch Apple references/IPSW công khai qua
+`./unixnu` và checkout core `RuriMeiko/UniXNU` (cần repo đọc được bởi Actions; nếu private thì dùng
+token mặc định của Actions). Chi tiết toolchain, cache và giới hạn xem
+[`LINUX-RUNNER.md`](LINUX-RUNNER.md). Không có đường dẫn secret nào được bịa trong workflow.
 
 ### 6.2 Secrets đang được các workflow khác trong repo dùng
 

@@ -61,4 +61,16 @@ local.toml
 !/scripts/policies/26C5035r/App/manifest.header.bin
 !/scripts/policies/26C5035r/App/trusted-key.bin
 !/scripts/policies/26C5035r/App/verification.json
-
+# The core resolves root policies by the board's os_profile name; mirror the
+# same signed headers under macos-27.3-uke so the macOS profile preflight finds
+# them. Keep the 26C5035r paths for the board's userdata tables and --policy-dir.
+!/scripts/policies/macos-27.3-uke/
+!/scripts/policies/macos-27.3-uke/OS/manifest.header.bin
+!/scripts/policies/macos-27.3-uke/OS/trusted-key.bin
+!/scripts/policies/macos-27.3-uke/OS/verification.json
+!/scripts/policies/macos-27.3-uke/SystemOS/manifest.header.bin
+!/scripts/policies/macos-27.3-uke/SystemOS/trusted-key.bin
+!/scripts/policies/macos-27.3-uke/SystemOS/verification.json
+!/scripts/policies/macos-27.3-uke/App/manifest.header.bin
+!/scripts/policies/macos-27.3-uke/App/trusted-key.bin
+!/scripts/policies/macos-27.3-uke/App/verification.json
