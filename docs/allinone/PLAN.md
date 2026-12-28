@@ -224,7 +224,7 @@ Quy tắc:
 1. [x] Tạo branch `ruri/allinone` từ `origin/feat/macOS27`.
 2. [x] Tạo `boards/ipados`, `boards/macos`, `scripts/use-board.sh`.
 3. [x] Viết PLAN/FEATURE-MATRIX/UPSTREAM/BACKLOG.
-4. [ ] Push branch + mở issue checklist trên fork.
+4. [x] Push branch + mở issue checklist trên fork: <https://github.com/RuriMeiko/UniXNU-uke/issues/1>.
 5. [ ] Chạy kiểm tra syntax + `porting-record.py check` nếu có core checkout.
 6. [ ] Bắt đầu diff `UniXNU-uke-macOS/main` với `ruri/allinone` cho nhóm shared (drivers/package)
        và tạo commit đầu tiên "sync shared macOS fixes" (chưa đụng iPadOS config).
