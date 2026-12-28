@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Build the raw image flashed to the uke `userdata` partition: the unchanged iPadOS OS and
-SystemOS disk images, byte for byte, behind a small manifest.
+"""Build the raw image flashed to the uke root partition: the unchanged iPadOS OS and
+SystemOS disk images, byte for byte, behind a small manifest. The default partition and geometry
+come from the active board.toml (`[userdata]`: partition/first_lba/last_lba; the dual-boot split
+creates `unixnu`, single-boot keeps `userdata`), and can be overridden with flags.
 
 macOS attaches the dmg with hdiutil; Linux converts it to a raw image with
 qemu-img (the same result without a mount).
@@ -17,8 +19,8 @@ u8 sha256[32], 40 reserved bytes}, then at byte 4064 the SHA-256 of bytes 0..406
 
 Nothing is flashed here. The image is written under build/ (ignored by Git), the source dmg
 SHA-256s are checked against the recorded IPSW extraction, the image is refused if it exceeds the
-`userdata` partition read from the tablet's GPT, and the report lists the
-hashes. See docs/native-ufs.md for the flash command and the GPT checks around it.
+configured partition size, and the report lists the hashes. See docs/native-ufs.md and
+docs/allinone/DUAL-BOOT.md for the flash command and the GPT checks around it.
 """
 import argparse
 import contextlib
@@ -31,15 +33,27 @@ import shutil
 import struct
 import subprocess
 import sys
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 VOLUMES = ROOT / '.cache/firmware/target-volumes'
 OUT = ROOT / 'build/userdata-root'
 MIB = 1024 * 1024
-# LUN 0 GPT entry "userdata", read from the uke tablet: LBAs 0x2d3000..0x3b147fa.
-USERDATA_BYTES = (0x3b147fa - 0x2d3000 + 1) * 4096
 WINDOWS = (('OS', '044-76040-038.dmg'), ('SystemOS', '044-76034-038.dmg'))
 CHUNK = 8 * MIB
+
+def int0(text):
+    return int(text, 0)
+
+def board_geometry(path):
+    spec = tomllib.loads(path.read_text()).get('userdata')
+    if not isinstance(spec, dict):
+        raise SystemExit(f'{path}: missing [userdata]')
+    partition = spec.get('partition', 'userdata')
+    first, last = spec.get('first_lba'), spec.get('last_lba')
+    if first is None or last is None:
+        raise SystemExit(f'{path}: [userdata] needs first_lba and last_lba')
+    return partition, first, last, spec.get('lba_bytes', 4096)
 
 
 def sha256_file(path):
@@ -131,8 +145,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--output', type=Path, default=OUT / 'userdata-root.img')
     parser.add_argument('--volumes', type=Path, default=VOLUMES, help='directory holding the two dmg members')
+    parser.add_argument('--board', type=Path, default=ROOT / 'board.toml', help='active board.toml supplying [userdata] geometry')
+    parser.add_argument('--partition', help='GPT partition to flash (default: board [userdata] partition or userdata)')
+    parser.add_argument('--first-lba', type=int0, help='first LBA of the root partition (overrides board.toml)')
+    parser.add_argument('--last-lba', type=int0, help='last LBA of the root partition (overrides board.toml)')
+    parser.add_argument('--lba-bytes', type=int0, help='logical sector size of the GPT (overrides board.toml)')
     parser.add_argument('--dry-run', action='store_true', help='check sizes and source hashes only')
     args = parser.parse_args()
+
+    partition, first_lba, last_lba, lba_bytes = board_geometry(args.board)
+    partition = args.partition or partition
+    first_lba = args.first_lba if args.first_lba is not None else first_lba
+    last_lba = args.last_lba if args.last_lba is not None else last_lba
+    lba_bytes = args.lba_bytes if args.lba_bytes is not None else lba_bytes
+    if last_lba < first_lba or lba_bytes <= 0:
+        raise SystemExit('Refusing: invalid root partition geometry')
+    partition_bytes = (last_lba - first_lba + 1) * lba_bytes
 
     sources = []
     for name, member in WINDOWS:
@@ -145,9 +173,9 @@ def main():
         layout.append((name, cursor, size))
         cursor += (size + MIB - 1) // MIB * MIB
     image_bytes = cursor
-    print(f'image {image_bytes} bytes ({image_bytes / 2**30:.2f} GiB); userdata holds {USERDATA_BYTES} bytes')
-    if image_bytes > USERDATA_BYTES:
-        raise SystemExit('Refusing: the image is larger than the userdata partition')
+    print(f'image {image_bytes} bytes ({image_bytes / 2**30:.2f} GiB); {partition} holds {partition_bytes} bytes')
+    if image_bytes > partition_bytes:
+        raise SystemExit(f'Refusing: the image is larger than the {partition} partition')
     args.output.parent.mkdir(parents=True, exist_ok=True)
     for name, dmg, record in sources:
         got = sha256_file(dmg)
@@ -189,7 +217,9 @@ def main():
               'image_bytes': image_bytes, 'image_sha256': sha256_file(args.output),
               'manifest_sha256': hashlib.sha256(bytes(header)).hexdigest(),
               'windows': [{'name': n, 'offset': o, 'size': s, 'sha256': d.hex()} for n, o, s, d in entries],
-              'userdata_bytes': USERDATA_BYTES, 'flash_command': f'fastboot flash userdata {args.output.name}'}
+              'partition': partition, 'userdata_bytes': partition_bytes,
+              'first_lba': first_lba, 'last_lba': last_lba,
+              'flash_command': f'fastboot flash {partition} {args.output.name}'}
     args.output.with_suffix('.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))
 

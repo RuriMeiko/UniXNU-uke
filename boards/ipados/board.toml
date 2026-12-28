@@ -35,11 +35,15 @@ include = [
 # iPadOS 27.0.1 24A446). Give --ipsw PATH to use a local file; without it the remote url is
 # read with range requests, only the members that are needed.
 
-# The raw image for the userdata partition: the OS and SystemOS disk images of the IPSW behind a manifest.
-# first_lba and last_lba are the GPT entry "userdata" of LUN 0, read from the tablet.
+# The raw image for the root partition: the OS and SystemOS disk images of the IPSW behind a manifest.
+# Dual-boot layout: scripts/dual-boot.sh / UniXNU scripts/dual_sys carves a 64 GiB "unixnu" partition
+# from the tail of Android's "userdata" (originally LBA 0x2d3000..0x3b147fa) and keeps Android on the
+# remaining 161 GiB. The kernel prefers "unixnu" and falls back to "userdata" for single-boot images.
+# Flash the image to the partition named below with: fastboot flash unixnu userdata-root.img
 [userdata]
-first_lba = 0x2d3000
-last_lba = 0x3b147fa
+partition = "unixnu"
+first_lba = 0x2b14700      # 64 GiB unixnu starts here after the planned split
+last_lba = 0x3b146ff       # aligned end of unixnu (original userdata end 0x3b147fa)
 lba_bytes = 4096
 # ShengUfs requires distinct OS and SystemOS windows; both are present in 24A446.
 # Raw hash tables only: --object OS.vroot=<OS>/manifest.bin:544 and SystemOS.vroot=<SystemOS>/manifest.bin:544.
@@ -340,7 +344,9 @@ kernel_args = [
   # once the display stack presents its first frame; msgbuf/UkeLastLog keep every line.
   "-ukedeferredconsole",
   "sheng-gpu-power=9",
-  "sheng-gpu-metal=1",
+  # NativeMetal V2 (0dadc81, NativeAdrenoMetalV2Device). Fallback to AdrenoMetal with "sheng-gpu-metal=1"
+  # if the V2 addon is missing or fails to publish; the runtime must pack NativeAdrenoMetalV2.bundle.
+  "sheng-gpu-metal=2",
   # Explicit preemption default restored now that driver defaults live in ADT.
   "sheng-gpu-dcvs=1",
   "sheng-fb-gpu=1",

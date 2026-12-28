@@ -31,14 +31,19 @@ def main():
     parser.add_argument('--core', type=Path, required=True)
     parser.add_argument('--base', type=Path, required=True, help='Qualified Uke release runtime directory')
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--build', type=Path,
+                        help='native build directory holding NativeAdrenoMetalV2.bundle, trust.json and '
+                             'NativeAdrenoShaderCacheWorker (default: CORE/build/native-metal-ios27)')
     args = parser.parse_args()
 
     scripts = args.core / 'scripts'
     spec = importlib.util.spec_from_file_location('addon', scripts / 'addon-add-dir.py')
     addon = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(addon)
-    build = args.core / 'build/native-metal-ios27'
+    build = (args.build or args.core / 'build/native-metal-ios27').resolve()
     bundle = build / f'{STEM}.bundle'
+    if not (bundle / STEM).is_file() or not (build / 'trust.json').is_file():
+        sys.exit(f'NativeMetal V2 inputs not found in {build}')
     metadata = json.loads((build / 'trust.json').read_text())
     if sha(bundle / STEM) != metadata['executable_sha256']:
         sys.exit('Signed native plugin differs from its build metadata')

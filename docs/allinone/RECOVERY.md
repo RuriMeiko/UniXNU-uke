@@ -12,6 +12,9 @@ Runbook backup/restore cho thiết bị đã unlock bootloader, dùng chung cho 
 >   trừ khi cố ý cài/khôi phục userdata mới. Log vòng `UkeLastLog` (32 MiB cuối) và Data volume
 >   nằm trong `userdata`; flash 4 partition không đụng tới chúng.
 > - Trước mỗi lần flash: kiểm tra hash, kích thước partition, slot hiện tại và backup.
+>
+> - Dual-boot giữ Android: xem [`DUAL-BOOT.md`](DUAL-BOOT.md) — Android ở slot A + `userdata`,
+>   iPadOS ở slot B + `unixnu`; rollback bằng `fastboot set_active a` / `scripts/dual-boot.sh android`.
 
 ## 1. Chuẩn bị
 

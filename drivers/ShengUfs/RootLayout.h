@@ -60,8 +60,20 @@ static bool rootEntryUsed (const uint8_t *entry)
   return used != 0;
 }
 
-// Find the partition named "userdata" in LUN 0's primary GPT (4096-byte sectors), then read the
-// manifest at its first block. Read-only. Returns false only if the GPT itself is unusable.
+static bool rootNameMatches (const uint8_t *entry, const char *name)
+{
+  for (unsigned c = 0; c < 32; ++c) {
+    uint8_t want = static_cast<uint8_t> (name[c]);
+    if (entry[56 + 2 * c] != want || entry[57 + 2 * c] != 0) return false;
+    if (want == 0) return true;
+  }
+  return false;
+}
+
+// Find the root partition in LUN 0's primary GPT (4096-byte sectors), then read the manifest at
+// its first block. Dual-boot images use "unixnu" (created from the tail of Android's userdata by
+// the dual_sys split); single-boot images keep the original "userdata" name as a fallback.
+// Read-only. Returns false only if the GPT itself is unusable.
 static bool findRootLayout (RootLayout *layout, const char **why)
 {
   gRootDiagnostic.stage = "GPT header";
@@ -109,8 +121,9 @@ static bool findRootLayout (RootLayout *layout, const char **why)
     *why = "GPT entries CRC";
     return false;
   }
-  static const char wanted[] = "userdata";
-  bool found = false;
+  static const char *const wanted[] = { "unixnu", "userdata" };
+  bool found[2] = { false, false };
+  int chosen = -1;
   for (uint32_t index = 0; index < count; index++) {
     const uint8_t *entry = gScratch + index * 128;
     if (!rootEntryUsed (entry)) continue;
@@ -126,25 +139,23 @@ static bool findRootLayout (RootLayout *layout, const char **why)
         return false;
       }
     }
-    bool match = true;
-    for (unsigned c = 0; c < sizeof (wanted); c++) {
-      if (entry[56 + 2 * c] != static_cast<uint8_t> (wanted[c]) || entry[57 + 2 * c] != 0) {
-        match = false;
-        break;
-      }
-    }
-    if (match) {
-      if (found) {
-        *why = "duplicate userdata partition";
+    for (unsigned candidate = 0; candidate < sizeof (wanted) / sizeof (wanted[0]); candidate++) {
+      if (!rootNameMatches (entry, wanted[candidate])) continue;
+      if (found[candidate]) {
+        *why = candidate == 0 ? "duplicate unixnu partition" : "duplicate userdata partition";
         return false;
       }
-      layout->userdataFirst = le64 (entry + 32);
-      layout->userdataLast = le64 (entry + 40);
-      found = true;
+      found[candidate] = true;
+      if (candidate == 0 || chosen < 0) {
+        chosen = static_cast<int> (candidate);
+        layout->userdataFirst = le64 (entry + 32);
+        layout->userdataLast = le64 (entry + 40);
+      }
+      break;
     }
   }
-  if (!found || layout->userdataLast < layout->userdataFirst) {
-    *why = "no userdata partition";
+  if (chosen < 0 || layout->userdataLast < layout->userdataFirst) {
+    *why = "no unixnu or userdata partition";
     return false;
   }
   gRootDiagnostic.first = layout->userdataFirst;

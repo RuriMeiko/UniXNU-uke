@@ -30,6 +30,7 @@
 ## P1 — M2/M5 (giá trị lớn)
 
 - [ ] **B10** NativeMetal V2 A732 + Adreno740 + DCVS/LLCC vào iPadOS; test app/icon/WeChat.
+  (Đã bật `sheng-gpu-metal=2`, script đóng bundle `gpu-ipad`; còn gói runtime + test máy.)
 - [ ] **B11** DPU9 3-layer + HW VSync + VRR 30–144 Hz + TrueTone/auto-brightness + cursor.
 - [ ] **B12** UFS MCQ 8-queue + 16 KiB alignment cho iPadOS.
 - [ ] **B13** Merge PR #9 (mic), #10 (MiPPS/UCSI), #11 (battery), #12 (GPU macOS), #13 (UFS MCQ).
@@ -41,7 +42,8 @@
 ## P2 — M3/M4/M6/M7
 
 - [ ] **B20** iPadOS 16 KiB page trial + bỏ WeChat trampoline hack.
-- [ ] **B21** Dual-boot iPadOS/macOS (slot A/B hoặc boot menu) + tách userdata an toàn.
+- [~] **B21** Dual-boot Android/iPadOS (slot A Android / slot B iPadOS, `unixnu` từ `userdata`) +
+  tách GPT an toàn: script + kernel + runbook [`DUAL-BOOT.md`](DUAL-BOOT.md) xong; chờ máy test.
 - [ ] **B22** IPA installer/share-sheet + Android↔iOS shared folder.
 - [ ] **B23** Installer/updater kiểu `fwprep`: tải IPSW resume, verify, tạo rootfs.
 - [ ] **B24** Bản iDroid Android app cho uke (no-flash) + Docker harness.

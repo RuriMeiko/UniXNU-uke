@@ -12,7 +12,12 @@
 >   phần riêng cho iPad, lớp chính tên `NativeAdrenoMetalDevice` nên không dùng được với `sheng-gpu-metal=2`.
 > - Mọi hàm hai bản cần đều có trong shared cache 24A446. ABI với driver kernel cùng phiên bản 2.
 > - Gộp `211c5f8` với `0dadc81` xung đột 26 file. Làm sau khi có số đo của bản đầu tiên trên máy.
-> - `boards/ipados/board.toml` vẫn để `sheng-gpu-metal=1` cho tới khi addon chứa bundle này.
+> - Đã bật `sheng-gpu-metal=2` trong `boards/ipados/board.toml`; runtime cần đóng
+>   `NativeAdrenoMetalV2.bundle` + `NativeAdrenoShaderCacheWorker` bằng
+>   `scripts/package-uke-native-metal.py --build ../UniXNU/out/uke-pad7-20261228/gpu-ipad`.
+>   Fallback `sheng-gpu-metal=1` nếu V2 chưa publish.
+> - Dual-boot giữ Android: xem [DUAL-BOOT.md](DUAL-BOOT.md) (slot A Android, slot B iPadOS,
+>   partition `unixnu` tách từ cuối `userdata`).
 
 ## 0. Mốc, baseline và quy ước
 

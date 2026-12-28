@@ -10,7 +10,6 @@
 #include "../RootDiagnostics.h"
 using IOReturn=uint32_t;
 constexpr IOReturn kIOReturnSuccess=0;
-constexpr unsigned kDataMax=131072;
 static UfsRootDiagnostics gRootDiagnostic;
 static uint8_t header[4096],entries[16384],manifest[4096];
 static uint64_t userdata=8;
@@ -105,6 +104,33 @@ int main(int argc,char **argv) {
   expect([&]{put32(manifest+8,2);put32(manifest+12,3);object(2,"OS",40960,4096);},true,5);        // name taken
   expect([&]{put32(manifest+8,2);put32(manifest+12,9);},true,2);
   expect([&]{put32(manifest+8,2);put32(manifest+12,3);object(2,"OS.vroot",40960,4096);put32(manifest+24+256+48,512);},true,7);
+  // Dual-boot GPT: "unixnu" wins over "userdata"; single-boot "userdata" remains the fallback.
+  {
+    fixture();
+    put64(entries+40,100);
+    entries[128]=1; entries[128+16]=3; put64(entries+128+32,120); put64(entries+128+40,200);
+    memset(entries+128+56,0,72);
+    for(unsigned i=0;i<6;++i)entries[128+56+2*i]="unixnu"[i];
+    checksums();userdata=120;
+    RootLayout layout;const char *why=nullptr;
+    assert(findRootLayout(&layout,&why) && layout.manifestStatus==0 &&
+           layout.userdataFirst==120 && layout.userdataLast==200);
+    // A lone unixnu partition also works, with no userdata entry present.
+    fixture();
+    memset(entries+56,0,72);
+    for(unsigned i=0;i<6;++i)entries[56+2*i]="unixnu"[i];
+    checksums();
+    assert(findRootLayout(&layout,&why) && layout.manifestStatus==0 &&
+           layout.userdataFirst==8 && layout.userdataLast==506);
+    // Two unixnu entries are rejected as corrupt GPT.
+    fixture();
+    memset(entries+56,0,72);
+    for(unsigned i=0;i<6;++i)entries[56+2*i]="unixnu"[i];
+    put64(entries+40,100);
+    memcpy(entries+128,entries,128);put64(entries+128+32,120);put64(entries+128+40,200);
+    checksums();
+    assert(!findRootLayout(&layout,&why) && !strcmp(why,"duplicate unixnu partition"));
+  }
   // Bounded mutation pass checks parser memory safety, not semantic correctness.
   for(unsigned i=0;i<2048;++i) {
     fixture(); unsigned at=(i*313)%4064;manifest[at]^=uint8_t(1+(i%255));checksums();

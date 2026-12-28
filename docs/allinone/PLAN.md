@@ -110,8 +110,9 @@ Quy tắc:
   - `ipados-27.0.1-24A446` (iPad17,3, XNU 12377.121.6) — trước mắt 4 KiB, sau M3 thử 16 KiB.
   - `macos-27.3-uke` (26C5035r) — 16 KiB như bản hiện tại.
 - Boot chain dùng chung: `uefi-uke` (Mu-Silicium) + `DarwinBoot` → payload FAT → XNU.
-- Cùng partition layout động theo SKU 8 GB/12 GB (`userdata` last_lba lấy từ máy), nhưng **mỗi OS
-  một userdata/APFS volume** cho tới khi có dual-boot thật.
+- Partition layout động theo SKU 8 GB/12 GB (`userdata` last_lba lấy từ máy). Bản dual-boot
+  Android/iPadOS dùng `scripts/dual-boot.sh`: Android giữ slot A + `userdata`, iPadOS vào slot B +
+  partition `unixnu` tách từ cuối `userdata` (`[DUAL-BOOT.md](DUAL-BOOT.md)`).
 - Dual-boot (M4+): ưu tiên boot menu UEFI chọn `iPadOS` hoặc `macOS`; nếu 96 MiB boot/vendor_boot
   không chứa đủ 2 payload cùng lúc thì dùng A/B slot (slot A iPadOS, slot B macOS) + script
   `fastboot set_active` hoặc DarwinBoot menu.
@@ -182,8 +183,8 @@ Quy tắc:
   bản nào so với baseline.
 
 ### M2 — Đem "native" macOS sang iPadOS (giá trị lớn nhất)
-- [ ] NativeMetal V2 A732 (`TongHuaQWQ/NativeMetal@211c5f8` hoặc bản mới hơn) + Adreno740
-      (`f24b2ab`+) + LLCC + DCVS vào iPadOS.
+- [x] NativeMetal V2 A732 (`0dadc81` cho iPadOS) + Adreno740 + LLCC + DCVS vào cấu hình iPadOS
+      (`sheng-gpu-metal=2`); đóng bundle bằng `package-uke-native-metal.py`, chờ máy thật.
 - [ ] DPU 9.x 3-layer + HW VSync + VRR 30–144 Hz + True Tone/auto-brightness + hardware cursor.
 - [ ] UFS MCQ 8-queue + 16 KiB alignment.
 - [ ] Merge/port các PR đang mở: mic WCD939x (#9), sạc MiPPS/UCSI (#10), battery health (#11),
@@ -203,7 +204,9 @@ Quy tắc:
 - [ ] Đem tính tablet của iPadOS sang macOS nếu hữu ích (Focus Pen pressure, gesture/rotation,
       keyboard cover, USB-C DP, hướng dẫn bàn phím tiếng Việt).
 - [ ] Thống nhất sleep/auto-rotation/brightness/keyboard auth giữa hai profile.
-- [ ] Thiết kế dual-boot (A/B slot hoặc DarwinBoot menu) + cách ly/khôi phục userdata.
+- [x] Dual-boot Android/iPadOS: slot A Android, slot B iPadOS, `unixnu` tách từ cuối `userdata`;
+      script `scripts/dual-boot.sh`, runbook [`DUAL-BOOT.md`](DUAL-BOOT.md), kernel ưu tiên
+      `unixnu`; test máy thật chờ flash.
 - [ ] Bổ sung 8 GB/12 GB, Global/China vào ma trận test.
 - **Đạt**: cả hai OS dùng chung driver không regression; có thể chọn OS khi flash/boot.
 

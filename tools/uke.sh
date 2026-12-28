@@ -83,8 +83,8 @@ cmd_list() {
 }
 
 cmd_check() {
-  echo "[1/5] bash -n scripts/use-board.sh tools/uke.sh tools/linux-runner.sh"
-  bash -n "$repo/scripts/use-board.sh" "$repo/tools/uke.sh" "$repo/tools/linux-runner.sh"
+  echo "[1/5] bash -n scripts/use-board.sh tools/uke.sh tools/linux-runner.sh scripts/dual-boot.sh"
+  bash -n "$repo/scripts/use-board.sh" "$repo/tools/uke.sh" "$repo/tools/linux-runner.sh" "$repo/scripts/dual-boot.sh"
 
   echo "[2/5] TOML boards/feeds + cấu trúc board/config"
   python3 - "$repo" <<'PY'
@@ -116,6 +116,11 @@ for p in boards:
 with open(repo / 'board.toml', 'rb') as f:
     active = tomllib.load(f)
 print(f"  ok board.toml: os_profile={active.get('board',{}).get('os_profile')} defconfig={active.get('kernel',{}).get('defconfig')}")
+ipados = tomllib.loads((repo / 'boards/ipados/board.toml').read_text())
+args = ipados.get('payload', {}).get('kernel_args', [])
+assert 'sheng-gpu-metal=2' in args, 'boards/ipados/board.toml must select NativeMetal V2 (sheng-gpu-metal=2)'
+assert ipados.get('userdata', {}).get('partition'), 'boards/ipados/board.toml [userdata] needs a partition name'
+print(f"  ok ipados GPU native = sheng-gpu-metal=2; root partition = {ipados['userdata']['partition']}")
 PY
 
   echo "[3/5] board.toml khớp một trong hai snapshot"

@@ -78,7 +78,7 @@ jobs:
       - name: Check shell syntax and board TOML
         working-directory: UniXNU-uke
         run: |
-          bash -n scripts/use-board.sh tools/uke.sh tools/linux-runner.sh
+          bash -n scripts/use-board.sh tools/uke.sh tools/linux-runner.sh scripts/dual-boot.sh
           python3 - <<'PY'
           import pathlib, tomllib
           root = pathlib.Path('.')
@@ -96,6 +96,9 @@ jobs:
               print(f"ok {board.parent.name}: {data['board']['os_profile']} -> {defconfig}")
           for name in ('uke_ipados27_defconfig', 'uke_macos27_defconfig'):
               assert (root / 'configs' / name).is_file(), name
+          ipados = tomllib.loads((root / 'boards/ipados/board.toml').read_text())
+          assert 'sheng-gpu-metal=2' in ipados['payload']['kernel_args']
+          assert ipados['userdata']['partition'] == 'unixnu'
           print('ok profile defconfigs')
           PY
 

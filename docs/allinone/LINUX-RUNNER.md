@@ -222,6 +222,9 @@ Ghi chú:
     missing 747, stubbed 3856, bằng bản trước sync.
   - iPadOS thêm `uke-iauth.patch` và UFS 8 hàng đợi: 100,466,688 B,
     `sha256 = e41d9dc835e121c0b9b6f6ff0b21b4810c3f4f351a002db739c6587fd534ed61`.
+  - iPadOS thêm root dual-boot (`unixnu` ưu tiên, `userdata` fallback) và bật
+    `sheng-gpu-metal=2`: 100,466,688 B,
+    `sha256 = 4f44b15f6e057100739280329fee89027d1811c03c89d643628c90cf7141b623`.
 - `tools/uke.sh check` và `python3 scripts/porting-record.py check --device .` pass.
 
 ## 6. GitHub Actions
