@@ -231,6 +231,15 @@ Workflow `.github/workflows/allinone.yml`:
     patches/package/drivers/kits của device repo.
 - Artifact: `ipados-kernel` và `macos-kernel`, gồm `kernel.macho`,
   `kernel.macho.sha256`, `kernel.json` (nếu có), và `logs/`.
+- Lượt chạy xác nhận `52238243703` (device `651c7b9`, core `b3099286`): cả ba job
+  `validate`, `kernel (macos)`, `kernel (ipados)` đều success; toolchain cache
+  được hit. Artifact CI: `ipados-kernel` 97,714,176 B,
+  `sha256 = 0a3fcc320f64f2af3913c0de37b51ff24fcfbd31e01e6c82c03c4a216407569c`;
+  `macos-kernel` 143,802,368 B,
+  `sha256 = d0bb4057e84b8336975781ef57402dbb7024581a17c2201a98d56ecfeaef39a6`.
+  Hash artifact CI khác hash build local ở §5 (cùng policy counts iPadOS
+  747/3856, khác 16 KiB padding/layout giữa build tree runner và local); ghi
+  riêng để đối chiếu khi tải artifact.
 - Không cần secret cho bước kernel: Apple references/IPSW tải công khai qua `./unixnu`.
   Lần chạy đầu chưa có cache toolchain sẽ mất ~30–40 phút để build LLVM/cctools; các
   lần sau nhanh hơn nhờ cache.
