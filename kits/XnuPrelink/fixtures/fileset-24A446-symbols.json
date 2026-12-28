@@ -1102,6 +1102,13 @@
       "original_sha256": "461f0cd8c82fda303d244bd2e7d866dfa0a3a0e88e4e29eeaa32547988cb1a92",
       "native_symbol": "_ml_io_read8",
       "evidence": "Loads and returns one byte at x0. Directly precedes ml_io_read16, ml_io_read32 and ml_io_read64, which have the same shape for their widths. Source osfmk/arm64/machine_routines.c ml_io_read8; the native development build adds its timing checks around the same read."
+    },
+    {
+      "original": "0xfffffe000af50c9c",
+      "original_size": 380,
+      "original_sha256": "d1ec915eea5077131f30f242d566c3205ffa2d8432e98745ee7eca258f3a7a09",
+      "native_symbol": "_vnio_openfd",
+      "evidence": "Immediately precedes _vnio_close. Allocates a 16-byte vniodesc, resolves fd x0 to a fileproc and vnode, stores the vnode at +0 and fg_flag at +8, takes a vnode reference, writes the descriptor through x1 and drops the fileproc. The error exits return EBADF (9) without FREAD|FWRITE, EPERM (1) for swap and EFTYPE (79) for a non-regular vnode. IOGPUFamily calls it. Source: bsd/vfs/vfs_vnops.c vnio_openfd."
     }
   ],
   "data": [

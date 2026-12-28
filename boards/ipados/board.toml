@@ -95,6 +95,11 @@ QcomIris = "build-native-legacy-display-27.py"
 path = ".cache/firmware/uke-video-4.0.4/vpu30_2v.mbn"
 bytes = 2331336
 sha256 = "812970ddc0aaca8e16f8b40a807c548d81ed8a58e650e4fe834e380e7d1da015"
+# The same 2331336-byte image as signed in the Global ROMs OS3.0.305.0.WOZMIXM and OS2.0.201.0.VOZMIXM.
+variants = [
+  "0e860000e5f959eb8451f45ef4865d45b1488b87e285e44ae5c64f90989929c2",
+  "ac04f2b982b3fbf659f513b32881f3c79a4493c586c0a896550a3da960fd2cfb",
+]
 
 # Adreno 732 (uke) board values for the native GPU driver. The driver carries
 # an A740 and an A732 profile; scripts/check-uke-gpu.py compares these values

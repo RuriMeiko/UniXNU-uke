@@ -73,7 +73,8 @@ for label, key in embedded:
         print('WARN: %s is absent; %s keeps its weak empty definition' % (key, label))
         continue
     blob = path.read_bytes()
-    if len(blob) != pins[key]['bytes'] or hashlib.sha256(blob).hexdigest() != pins[key]['sha256']:
+    if len(blob) != pins[key]['bytes'] or hashlib.sha256(blob).hexdigest() not in (
+            pins[key]['sha256'], *pins[key].get('variants', {})):
         sys.exit('firmware %s does not match its pin' % key)
     assembly += ['.p2align 12', '.globl ' + label, label + ':', '.incbin ' + json.dumps(str(path)), label + '_end:',
                  '.p2align 3', '.globl ' + label + '_size', label + '_size:', '.quad ' + label + '_end-' + label]

@@ -435,7 +435,11 @@ def derive(args):
             gmu=dict(name='gen71100_gmu.bin', bytes=80680,
                      sha256='435c7bac9a328b8a100df930b84b65b4d579e42be44785d0e60e3729291bb864'),
             zap=dict(name='gen71100_zap.mbn', bytes=12088,
-                     sha256='1294992888e8c7c7fcd8a6d0a672cc666eff3c95e666ce5840db7e03edcc500d'),
+                     sha256='1294992888e8c7c7fcd8a6d0a672cc666eff3c95e666ce5840db7e03edcc500d',
+                     variants={'b191dd14be6686f8d94520f9ec52c16530d3c678995f97e928bca9a49fcf8a06':
+                               'Xiaomi Uke OS3.0.305.0.WOZMIXM (Global)',
+                               '6e5fe4a84bb462477c7159fca1906fb1db1fded6adf47703140a3768b3e5dc12':
+                               'Xiaomi Uke OS2.0.201.0.VOZMIXM (Global)'}),
         ),
         provenance=dict(
             dt='live uke DT dump (private physical evidence, hashes only)',

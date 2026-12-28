@@ -763,7 +763,8 @@ with (video_device / 'board.toml').open('rb') as board_file:
 video_firmware = video_device / video_firmware_pin['path']
 video_firmware_present = video_firmware.is_file()
 if video_firmware_present:
-    require(video_firmware.stat().st_size == video_firmware_pin['bytes'] and sha(video_firmware) == video_firmware_pin['sha256'],
+    require(video_firmware.stat().st_size == video_firmware_pin['bytes'] and
+            sha(video_firmware) in (video_firmware_pin['sha256'], *video_firmware_pin.get('variants', ())),
             f'{video_firmware}: pinned firmware size or SHA-256 differs')
     for src in iris_c:
         compile_c(src, iris_out / (src.stem + '.o'), extra=(*iris_flags, '-Wno-unused-parameter'))

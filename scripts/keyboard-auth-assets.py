@@ -7,12 +7,15 @@ import struct
 
 def pack(root, manifest):
     names=manifest['files']; data={}
-    for name,digest in names.items():
+    # Xiaomi signs the TA per region. Each ROM is accepted only as a complete pinned set.
+    for name in names:
         if '/' in name or '\\' in name or name not in {'devauth.mdt',*(f'devauth.b{i:02}' for i in range(9))}:
             raise ValueError('unexpected TA input name')
         raw=(root/name).read_bytes()
-        if not raw or hashlib.sha256(raw).hexdigest()!=digest: raise ValueError(f'TA hash mismatch: {name}')
         data[name]=raw
+    actual={name:hashlib.sha256(raw).hexdigest() for name,raw in data.items()}
+    if actual not in [names]+[{**names,**v['files']} for v in manifest.get('variants',[])]:
+        raise ValueError('TA hash mismatch: '+', '.join(n for n in names if actual[n]!=names[n]))
     mdt=data['devauth.mdt']
     if mdt[:6]!=b'\x7fELF\x02\x01':raise ValueError('expected signed ELF64 TA')
     phoff=struct.unpack_from('<Q',mdt,32)[0];ents,num=struct.unpack_from('<HH',mdt,54)
@@ -40,4 +43,4 @@ def generate(device, output):
     output.write_text('#include <stdint.h>\n'+f'const uint32_t uke_devauth_mdt_size={mdt};\n'+
                       f'const uint32_t uke_devauth_image_size={len(raw)};\n'+
                       'const uint8_t uke_devauth_image[] __attribute__((section("__DATA_CONST,__const")))={'+','.join(map(str,raw))+'};\n')
-    return dict(bytes=len(raw),mdt_bytes=mdt,sha256=hashlib.sha256(raw).hexdigest(),files=manifest['files'])
+    return dict(bytes=len(raw),mdt_bytes=mdt,sha256=hashlib.sha256(raw).hexdigest(),files={n:hashlib.sha256((device/'.cache/firmware/devauth'/n).read_bytes()).hexdigest() for n in manifest['files']})

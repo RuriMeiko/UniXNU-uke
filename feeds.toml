@@ -13,7 +13,7 @@ commit = "7edb88fbae296fb7c8ce2f64e115e116e566d51c"
 name = "sm7675"
 kind = "soc"
 git = "https://github.com/Allenwdk/UniXNU-sm7675-common"
-commit = "00ade5a1c21e9cb62034636b4fcc127effd6567d"
+commit = "c5f11718092a6b39258173be287ed36fd3a66a72"
 
 # GPU revisions used by the latest archived Uke build.
 [[source]]
@@ -76,7 +76,7 @@ commit = "c76965a1afa9b6f288ad4e53a70f6b06b6422c7d"
 name = "DarwinBoot"
 kind = "driver"
 git = "https://github.com/Allenwdk/DarwinBoot.git"
-commit = "aa7ac178b05025d5a61698a52dd0d8c7461a63ad"
+commit = "2bcfd97051957eb5390f822028ad211703fe1ef5"
 
 [[source]]
 name = "ArmDTPlatform"
@@ -109,7 +109,7 @@ commit = "c366b3fd085e85b4fc1f1f813902ee0f3baee41e"
 name = "AppleKeyStoreState"
 kind = "driver"
 git = "https://github.com/Allenwdk/AppleKeyStoreState.git"
-commit = "c61ff9f3146feb7fdddbd3d573ed2a8b668d68a1"
+commit = "876dcd1d48ac8c6b1c703f2362e1229d11247c9c"
 
 [[source]]
 name = "QcaBluetooth"

@@ -11,5 +11,21 @@
     "devauth.b07": "7c4112597b0ba0de265e7b546b9d2a4eb72d41caf47f2aac0e0b1e37b325a2a2",
     "devauth.b08": "67672df30df7512160f2ddbaea6de7c1f14fc3227bc15e5d087f08c684c894f6",
     "devauth.mdt": "5c01550beabf636ba5cc5e2e06b3cf41ad3a36d9e18e6b225ca0f87613e8222a"
-  }
+  },
+  "variants": [
+    {
+      "source": "Xiaomi Uke OS3.0.305.0.WOZMIXM (Global) modem.img:/image/devauth.*",
+      "files": {
+        "devauth.b08": "6d7120865681c58d98678a606504b42dcf958e834635698d8f34787b44f5b39b",
+        "devauth.mdt": "1adfe3308e7035bf4b621198b23bdcc117e69606c98fd137831ba233fe5e340a"
+      }
+    },
+    {
+      "source": "Xiaomi Uke OS2.0.201.0.VOZMIXM (Global) modem.img:/image/devauth.*",
+      "files": {
+        "devauth.b08": "f8258938cc236db06ec06ade31950b3d68c49df2d12a17f48f0711a7aea207a1",
+        "devauth.mdt": "aad02e3036805ce3ab3483aeca4115de2ab32760c6df9e4b8e86fa23c5373445"
+      }
+    }
+  ]
 }

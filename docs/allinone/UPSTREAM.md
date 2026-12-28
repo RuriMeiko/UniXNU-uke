@@ -83,3 +83,14 @@ grep -m1 '^os_profile' board.toml
 - `iAuth`: GPL-3.0-or-later (nếu tích hợp code/binary vào image phải tuân thủ phân phối source/notice).
 - `iDroid`: kiểm tra `LICENSE` trước khi copy code; ưu tiên tham khảo ý tưởng/port độc lập.
 - Không commit binary Apple hoặc IPSW; chỉ commit patch/script/config và hash.
+
+## Đợt sync 2026-12-28
+
+- Core `RuriMeiko/UniXNU@ruri/allinone`: merge `Allenwdk/UniXNU@feat/macOS27` và `UniXNU/UniXNU@main`.
+  Bốn patch macOS đã được upstream đưa lên lớp arch nên gỡ khỏi series của profile uke.
+- Device: nâng pin `UniXNU-sm7675-common`, `DarwinBoot`, `AppleKeyStoreState`. Giữ `QcomDwc3` vì
+  bản mới không phải fast-forward của pin hiện tại.
+- Firmware ký theo vùng (zap, devauth, vpu30) nhận thêm mã của ROM Global OS3.0.305.0 và OS2.0.201.0.
+- `vnio_openfd` được ghi vào bảng hàm đã rà của XnuPrelink cho 24A446; matcher tự động không ghép được.
+- `UniXNU-uke-macOS` có lịch sử git riêng, không merge được. Phần kernel 16 KiB, DPU9, `GpuLlcc`,
+  Gunyah và QcaBluetooth local của nó chưa port sang repo này.

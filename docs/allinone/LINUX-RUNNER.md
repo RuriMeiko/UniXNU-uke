@@ -213,6 +213,13 @@ Ghi chú:
   `sha256 = e47429781f69d9276781f1a1fe959a07dc110886bcf27dd7372ecf4ff1384242`
   (full `build kernel` local pass, policy hồi quy pass; log tại
   `out/uke/ipados-27.0.1-24A446/uke_ipados27/logs/`).
+- Sau đợt sync 2026-12-28 (core `64e762d2`, firmware lấy từ ROM Global OS3.0.305.0.WOZMIXM
+  trong `.cache/firmware`, chưa chạy trên máy):
+  - macOS `uke_macos27`: 146,587,648 B,
+    `sha256 = caf36c6fc8bffda5136e8978dd739e719411ea042c6f7bb763e6c9e957fc61f5`.
+  - iPadOS `uke_ipados27`: 100,450,304 B,
+    `sha256 = 6b284b17b3978b081dfa71a363c2edf704d38082780af5d6f7ddee93a71f3a91`;
+    missing 747, stubbed 3856, bằng bản trước sync.
 - `tools/uke.sh check` và `python3 scripts/porting-record.py check --device .` pass.
 
 ## 6. GitHub Actions

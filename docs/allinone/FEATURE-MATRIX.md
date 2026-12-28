@@ -38,7 +38,7 @@ Trạng thái: ✅ đã có bằng chứng trên phần cứng · 🟡 có code/
 | Tính năng | iPadOS-uke | macOS-uke | UKE All-in-One |
 |---|---|---|---|
 | Touch | Novatek NT36532 ✅ | UkeTouchPointer (absolute pointer) ✅ | giữ native touch cho iPadOS |
-| Bút | Focus Pen Pro ✅ | NativeFocusPenPro / Pencil ADT ✅ | đồng bộ |
+| Bút | Focus Pen Pro (`P81c`, 0022:5081) ✅; Focus Pen (`M80p`, 0022:4d80) ❌ | ❌ driver touch chỉ có ngón tay | thêm `M80p` trên iPadOS |
 | Bàn phím cover | WN8030 keyboard/touchpad/backlight/lid ✅ (vài limit) | WN8030 + QTEE devauth + AppleMultitouch 120 Hz ✅ | lấy bản macOS (đã fix idle/backlight) |
 | USB host (chuột/phím/ổ) | QcomDwc3 + Files ✅ | QcomDwc3 + USB-C DP ✅ | dùng chung |
 | USB3 5 Gbps | — | `uke-usb3=1` QMP PHY ✅ | port |
