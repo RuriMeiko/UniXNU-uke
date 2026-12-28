@@ -33,8 +33,8 @@
 - [ ] **B11** DPU9 3-layer + HW VSync + VRR 30–144 Hz + TrueTone/auto-brightness + cursor.
 - [ ] **B12** UFS MCQ 8-queue + 16 KiB alignment cho iPadOS.
 - [ ] **B13** Merge PR #9 (mic), #10 (MiPPS/UCSI), #11 (battery), #12 (GPU macOS), #13 (UFS MCQ).
-- [ ] **B14** Port iAuth: build 3 daemon + hook, kiểm tra ABI 24A446/26C5035r.
-- [ ] **B15** Cơ chế inject thay Sileo: thử `DYLD_INSERT_LIBRARIES`/launchd plist trước.
+- [x] **B14** Port iAuth cho iPadOS: build 3 daemon + hook, đối chiếu hàm với 24A446 (macOS chưa làm).
+- [x] **B15** Cơ chế inject thay Sileo: `patches/xnu-12377/uke-iauth.patch` (chưa chạy trên máy).
 - [ ] **B16** Tích hợp iAuth vào image: plist, app importer, state dir, self-test.
 - [ ] **B17** Test Apple Account + 2FA + iCloud + App Store + IPA + sign-out.
 

@@ -204,3 +204,6 @@ uke-bootstrap-tables-segment.patch
 # temporarily skipped conflict: uke-gpu-cache-bindfs-devvp.patch
 # temporarily skipped conflict: uke-gpu-system-shader-cache.patch
 # temporarily skipped conflict: uke-gpu-private-pool-reservation.patch
+
+# Apple Account and App Store support (RuriMeiko/iauth, uke/). Last: it edits after AppSync, Bluetooth and Wi-Fi mounts.
+uke-iauth.patch

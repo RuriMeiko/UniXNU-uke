@@ -1,0 +1,131 @@
+From: Uke integration <uke@local>
+Subject: [PATCH] Run iAuth's daemons and hooks on iPadOS 27.0.1
+
+Mount the addon's iauth/lib and iauth/libexec over /usr/lib and /usr/libexec, and
+insert libiauth_compat.dylib into the Apple Account and App Store processes.
+Nothing is inserted unless both mounts show their files; iauth=0 disables it.
+installd is left out: AppSync already replaces its signature check here.
+
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -7117,6 +7117,46 @@
+ 			}
+ 			break;
+ 		}
++		/* iAuth replaces the suite above once its overlay is mounted. */
++		extern bool uke_iauth_ready;
++		static const char kIauthInsert[] __attribute__((section("__DATA_CONST,__const"))) =
++		    "DYLD_INSERT_LIBRARIES=/usr/lib/libiauth_compat.dylib";
++		static const char *const kIauthNames[] = {
++			"akd",
++			"accountsd",
++			"appleaccountd",
++			"cdpd",
++			"mobileactivationd",
++			"cloudd",
++			"apsd",
++			"ind",
++			"identityservicesd",
++			"familycircled",
++			"Preferences",
++			"Setup",
++			"AppStore",
++			"appstored",
++			"amsaccountsd",
++			"itunesstored",
++			"amsengagementd",
++			"storekitd",
++			"jetpackassetd",
++			"MobileStore",
++			"Weather",
++			"weatherd",
++			"WeatherWidget",
++			"Stocks",
++			"Music",
++		};
++		if (uke_iauth_ready) {
++			want_insert = NULL;
++			for (size_t i = 0; i < sizeof(kIauthNames) / sizeof(kIauthNames[0]); i++) {
++				if (strcmp(base, kIauthNames[i]) == 0) {
++					want_insert = kIauthInsert;
++					break;
++				}
++			}
++		}
+ #endif /* XNU_TARGET_OS_OSX */
+ 		if (want_insert != NULL) {
+ 			const size_t key_len = sizeof("DYLD_INSERT_LIBRARIES=") - 1;
+@@ -8459,6 +8499,8 @@
+ volatile int native_gpu_addon_status = -1;
+ volatile int native_gpu_addon2_stage = 0;
+ volatile int native_gpu_addon2_status = -1;
++/* Set once iAuth's library and daemons are both visible at their system paths. */
++bool uke_iauth_ready = false;
+ volatile int native_gpu_addon3_stage = 0;
+ volatile int native_gpu_addon3_status = -1;
+ volatile int native_gpu_addon4_stage = 0;
+@@ -9002,6 +9044,22 @@
+ 	    wifi_bin_point, sizeof(wifi_bin_point), "/usr/libexec/launchd_cache_loader",
+ 	    "/usr/libexec/unixnu-wpa_supplicant", &wifi_bin_stage, &wifi_bin_status);
+ 	printf("UKE WIFI BIN: stage=%d status=%d\n", wifi_bin_stage, wifi_bin_status);
++	uint32_t iauth_enabled = 1;
++	PE_parse_boot_argn("iauth", &iauth_enabled, sizeof(iauth_enabled));
++	if (iauth_enabled != 0) {
++		static const char ia_lib_source[] = "/private/var/ngpu/iauth/lib", ia_lib_point[] = "/usr/lib";
++		static const char ia_exec_source[] = "/private/var/ngpu/iauth/libexec", ia_exec_point[] = "/usr/libexec";
++		static volatile int ia_lib_stage, ia_lib_status, ia_exec_stage, ia_exec_status;
++		native_gpu_addon_mount(p, scratch, 0xc00, ia_lib_source, sizeof(ia_lib_source),
++		    ia_lib_point, sizeof(ia_lib_point), "/usr/lib/dyld", "/usr/lib/libiauth_compat.dylib",
++		    &ia_lib_stage, &ia_lib_status);
++		native_gpu_addon_mount(p, scratch, 0xc00, ia_exec_source, sizeof(ia_exec_source),
++		    ia_exec_point, sizeof(ia_exec_point), "/usr/libexec/launchd_cache_loader",
++		    "/usr/libexec/idroid-anisetted", &ia_exec_stage, &ia_exec_status);
++		uke_iauth_ready = ia_lib_stage == 5 && ia_exec_stage == 5;
++		printf("UKE IAUTH: lib=%d/%d daemons=%d/%d\n", ia_lib_stage, ia_lib_status,
++		    ia_exec_stage, ia_exec_status);
++	}
+ 	uint32_t backlight_enabled = 0;
+ 	PE_parse_boot_argn("sheng-backlight", &backlight_enabled, sizeof(backlight_enabled));
+ 	uint32_t backlight_runtime = 1;
+--- a/security/mac_base.c
++++ b/security/mac_base.c
+@@ -1690,6 +1690,39 @@
+ 				allow = (enabled != 0);
+ 				break;
+ 			}
++			extern bool uke_iauth_ready;
++			/* Read from the signatures of the 24A446 system image. */
++			static const char *const kIauthCsids[] = {
++				"com.apple.akd",
++				"com.apple.accountsd",
++				"com.apple.appleaccountd",
++				"com.apple.cdpd",
++				"com.apple.mobileactivationd",
++				"com.apple.cloudd",
++				"com.apple.apsd",
++				"com.apple.ind",
++				"com.apple.identityservicesd",
++				"com.apple.familycircled",
++				"com.apple.Preferences",
++				"com.apple.purplebuddy",
++				"com.apple.AppStore",
++				"com.apple.appstored",
++				"com.apple.amsaccountsd",
++				"com.apple.itunesstored",
++				"com.apple.amsengagementd",
++				"com.apple.storekitd",
++				"com.apple.jetpackassetd",
++				"com.apple.MobileStore",
++				"com.apple.weather",
++				"com.apple.weatherd",
++				"com.apple.weather.widget",
++				"com.apple.stocks",
++				"com.apple.Music",
++			};
++			for (size_t i = 0; uke_iauth_ready && !allow &&
++			    i < sizeof(kIauthCsids) / sizeof(kIauthCsids[0]); i++) {
++				allow = strcmp(csid, kIauthCsids[i]) == 0;
++			}
+ #endif /* XNU_TARGET_OS_OSX */
+ 			if (allow) {
+ 				struct {
