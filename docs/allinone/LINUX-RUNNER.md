@@ -220,8 +220,8 @@ Ghi chú:
   - iPadOS `uke_ipados27`: 100,450,304 B,
     `sha256 = 6b284b17b3978b081dfa71a363c2edf704d38082780af5d6f7ddee93a71f3a91`;
     missing 747, stubbed 3856, bằng bản trước sync.
-  - iPadOS thêm `uke-iauth.patch`: 100,466,688 B,
-    `sha256 = fb4dca870ea4e409edf14f9bdaa78f3f6fffb201fdec83e8e139330a771e27c7`.
+  - iPadOS thêm `uke-iauth.patch` và UFS 8 hàng đợi: 100,466,688 B,
+    `sha256 = e41d9dc835e121c0b9b6f6ff0b21b4810c3f4f351a002db739c6587fd534ed61`.
 - `tools/uke.sh check` và `python3 scripts/porting-record.py check --device .` pass.
 
 ## 6. GitHub Actions

@@ -252,6 +252,11 @@ Khi port cần:
 
 ## 5. Cụm 4 — UFS MCQ 8-queue, 16 KiB alignment
 
+> 28/12/2026: đã ghép MCQ vào `drivers/ShengUfs` cho iPadOS, giữ slot màn hình ngoài và bank SMMU riêng.
+> Kernel build được, `tests/UfsMcq.cpp` và `tests/check_slot_pool.py` đạt, chưa chạy trên máy.
+> Tắt bằng `native-ufs-mcq=0`. Sau khi boot xem `UkeUfsDiag`: `mcq=1` là đang dùng, số âm là đã lùi về
+> hàng đợi cũ. `tests/RootCommands.cpp` không biên dịch được từ trước lần ghép này.
+
 ### 5.1 Hiện trạng
 
 - PR #13 (`feat/uke-ufs4-mcq`, head `69fd357feea43d670a1bc31bfe24f3bbe72a01bc`, base `84197ad`, +624/-33, 6 file):
