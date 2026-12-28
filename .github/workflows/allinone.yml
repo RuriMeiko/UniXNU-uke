@@ -132,6 +132,7 @@ jobs:
           repository: RuriMeiko/UniXNU
           ref: ruri/allinone
           path: UniXNU
+          submodules: recursive
 
       - name: Record the UniXNU revision
         id: base
@@ -183,41 +184,72 @@ jobs:
       - name: Fetch the Apple references
         working-directory: UniXNU
         run: |
-          ./unixnu fetch xnu libplatform libdispatch AvailabilityVersions libpthread \
+          ./unixnu fetch sm7675 xnu libplatform libdispatch AvailabilityVersions libpthread \
                           corecrypto-2023 IOStorageFamily -D ../UniXNU-uke
 
       - name: Fetch the target IPSW members
         working-directory: UniXNU
         run: ./unixnu ipsw fetch -D ../UniXNU-uke
 
-      - name: Bootstrap kernel and prelinked candidate
+      - name: Pass 1 — bootstrap compile records and prelink candidate
         working-directory: UniXNU
         run: |
+          set -eux
           ./unixnu defconfig bootstrap_defconfig -D ../UniXNU-uke
-          ./unixnu build kernel -D ../UniXNU-uke
-          test -f out/uke/kernel/kernel.macho
-          test -f out/uke/kernel/kernel.json
-          mkdir -p out/uke/tree/build/native-prelink
-          cp out/uke/kernel/kernel.macho \
-             out/uke/tree/build/native-prelink/native-owner-mobile-graphics-candidate.macho
-          cp out/uke/kernel/kernel.json \
-             out/uke/tree/build/native-prelink/native-owner-mobile-graphics-candidate.json
-          cp out/uke/kernel/kernel.macho \
-             out/uke/tree/build/native-prelink/native-owner-ufs-cpu-desktop-v9-hid-init-candidate.macho
-          cp out/uke/kernel/kernel.json \
-             out/uke/tree/build/native-prelink/native-owner-ufs-cpu-desktop-v9-hid-init-candidate.json
-          # Do not leave the bootstrap kernel where the result step would
-          # upload it as the profile kernel.
-          rm -f out/uke/kernel/kernel.macho out/uke/kernel/kernel.json
+          # Format-2 repositories keep one tree per config; bootstrap emits
+          # compile records and a candidate kernel, not a final image.
+          ./unixnu build kernel --skip-prelink -D ../UniXNU-uke
+          BS=$(./unixnu status --json -D ../UniXNU-uke | python3 -c 'import json,sys;print(json.load(sys.stdin)["output"])')
+          test -f "$BS/kernel/kernel.macho"
+          test -f "$BS/kernel/kernel.json"
+          echo "UKE_BS_DIR=$BS" >> "$GITHUB_ENV"
+          echo "bootstrap output: $BS"
+          ls -l "$BS/kernel"
+
+      - name: Assemble the target tree and stage the prelink candidate
+        working-directory: UniXNU
+        run: |
+          set -eux
+          ./unixnu defconfig ${{ matrix.defconfig }} -D ../UniXNU-uke
+          ./unixnu tree -D ../UniXNU-uke
+          OUT=$(./unixnu status --json -D ../UniXNU-uke | python3 -c 'import json,sys;print(json.load(sys.stdin)["output"])')
+          test -d "$OUT/tree"
+          echo "UKE_OUT_DIR=$OUT" >> "$GITHUB_ENV"
+          echo "target output: $OUT"
+          # Both directories are used: the audit-*.py family reads
+          # build/xnu-prelink, while downstream bindings read
+          # build/native-prelink. Stage the bootstrap kernel in both.
+          for dir in "$OUT/tree/build/xnu-prelink" "$OUT/tree/build/native-prelink"; do
+            mkdir -p "$dir"
+            for name in native-owner-mobile-graphics-candidate native-owner-ufs-cpu-desktop-v9-hid-init-candidate; do
+              cp "$UKE_BS_DIR/kernel/kernel.macho" "$dir/$name.macho"
+              cp "$UKE_BS_DIR/kernel/kernel.json" "$dir/$name.json"
+            done
+          done
+          mkdir -p "$OUT/tree/build/xnu/checkpoints/native-4k-user-abi"
+          cp "$UKE_BS_DIR/kernel/kernel.macho" \
+             "$OUT/tree/build/xnu/checkpoints/native-4k-user-abi/kernel.macho"
+
+      - name: Fetch locked Linux driver sources
+        working-directory: UniXNU-uke
+        run: |
+          set -x
+          for script in drivers/QcomIris/tools/fetch-sources.py \
+                        "$UKE_OUT_DIR/tree/drivers/Ath12kWifi/tools/fetch-sources.py"; do
+            if [ -f "$script" ]; then
+              echo "== $script"
+              python3 "$script"
+            fi
+          done
 
       - name: Seed the display ABI observation cache
         working-directory: UniXNU
         run: |
-          mkdir -p out/uke/tree/build/display-analysis
+          mkdir -p "$UKE_OUT_DIR/tree/build/display-analysis"
           python3 - <<'PY'
-          import json
+          import json, os
           from pathlib import Path
-          p = Path('out/uke/tree/build/display-analysis/mobile-graphics-legacy-abi.json')
+          p = Path(os.environ['UKE_OUT_DIR']) / 'tree/build/display-analysis/mobile-graphics-legacy-abi.json'
           if not p.exists():
               p.write_text(json.dumps({'runtime_metadata_checkpoint_sha256': '3044c2beff552911605994c0dc7aa73182066cbb5aed0b396999ceeb5a96da2b'}) + '\n')
           PY
@@ -225,34 +257,44 @@ jobs:
       - name: Stage the inputs the board archive list reads
         working-directory: UniXNU
         run: |
-          workspace=out/uke/tree
+          set -eux
+          workspace="$UKE_OUT_DIR/tree"
           ( cd "$workspace" && python3 scripts/gen-touch-firmware.py )
           mkdir -p "$workspace/.cache/firmware/kernelcache.macho"
           source=$(find out -name 'kernelcache.decompressed' -print -quit)
           test -n "$source"
           echo "kernelcache: $source"
           cp "$source" "$workspace/.cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed"
+          cp "$source" "$workspace/.cache/firmware/kernelcache.macho/kernelcache.release.mac17j.decompressed"
 
       - name: Build and prelink the ${{ matrix.profile }} kernel
         working-directory: UniXNU
         run: |
+          set -eux
           ./unixnu defconfig ${{ matrix.defconfig }} -D ../UniXNU-uke
           ./unixnu status
           ./unixnu build kernel -D ../UniXNU-uke
+          test -f "$UKE_OUT_DIR/kernel/kernel.macho"
+          ls -l "$UKE_OUT_DIR/kernel"
 
       - name: Record the result
         working-directory: UniXNU
         if: always()
         run: |
+          set -x
+          OUT="${UKE_OUT_DIR:-}"
+          if [ -z "$OUT" ] || [ ! -d "$OUT" ]; then
+            OUT=$(./unixnu status --json -D ../UniXNU-uke 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["output"])' 2>/dev/null || true)
+          fi
           mkdir -p ../artifacts-${{ matrix.profile }}
-          if [ -f out/uke/kernel/kernel.macho ]; then
-            cp out/uke/kernel/kernel.macho ../artifacts-${{ matrix.profile }}/
-            cp out/uke/kernel/kernel.json ../artifacts-${{ matrix.profile }}/ 2>/dev/null || true
-            shasum -a 256 out/uke/kernel/kernel.macho | tee ../artifacts-${{ matrix.profile }}/kernel.macho.sha256
+          if [ -n "$OUT" ] && [ -f "$OUT/kernel/kernel.macho" ]; then
+            cp "$OUT/kernel/kernel.macho" ../artifacts-${{ matrix.profile }}/
+            cp "$OUT/kernel/kernel.json" ../artifacts-${{ matrix.profile }}/ 2>/dev/null || true
+            shasum -a 256 "$OUT/kernel/kernel.macho" | tee ../artifacts-${{ matrix.profile }}/kernel.macho.sha256
           else
             echo "kernel.macho was not produced" | tee ../artifacts-${{ matrix.profile }}/MISSING.txt
           fi
-          cp -r out/uke/logs ../artifacts-${{ matrix.profile }}/logs 2>/dev/null || true
+          [ -n "$OUT" ] && cp -r "$OUT/logs" ../artifacts-${{ matrix.profile }}/logs 2>/dev/null || true
           ls -l ../artifacts-${{ matrix.profile }}
 
       - name: Upload the ${{ matrix.profile }} kernel

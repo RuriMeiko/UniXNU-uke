@@ -223,7 +223,7 @@ bluetooth_target = "macos27"
 enabled = false
 
 [kernel]
-defconfig = "uke_defconfig"
+defconfig = "uke_macos27_defconfig"
 # Declared explicitly: the iOS chain uses the arch profile's four-layer default, but a macOS guest
 # drops the soc layer (see the note below) and carries what it still needs in this repository.
 # No soc layer: UniXNU-sm7675-common's soc series targets xnu-10063; its one still-needed hunk
