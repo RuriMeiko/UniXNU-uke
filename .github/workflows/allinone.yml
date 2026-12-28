@@ -8,10 +8,12 @@ name: allinone
 #             (macOS 27.3 / 26C5035r, 16 KiB)
 #
 # The kernel build drives xnu with xcodebuild and Apple's MIG, so both profiles
-# run on a macOS runner (macos-latest is GitHub's current macOS 26 image; use
-# macos-26 explicitly if the label moves). The Linux job only validates shells,
-# board TOML and tooling and needs neither the UniXNU checkout nor private
-# inputs.
+# run on a macOS 26 runner (Xcode 26.x; macos-14 / Xcode 15.4 is too old).
+# macos-26-intel is the standard Intel image: the arm64 macOS pool is often
+# capacity-constrained ("job was not acquired by Runner"), while the build
+# cross-compiles the arm64/arm64e kernel and does not require an arm64 host.
+# The Linux job only validates shells, board TOML and tooling and needs
+# neither the UniXNU checkout nor private inputs.
 #
 # Secrets: none are required. The kernel build fetches the public Apple
 # references and the profile IPSW through ./unixnu. Private inputs for local
@@ -105,7 +107,7 @@ jobs:
         run: tools/uke.sh check
 
   kernel:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 240
     strategy:
       fail-fast: false
