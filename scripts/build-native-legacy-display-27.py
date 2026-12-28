@@ -342,7 +342,8 @@ def compile_cpp(src, dst, extra=()):
         elif not value.startswith('-W'):
             cmd.append(value)
         i += 1
-    cmd += ['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-Wno-unnecessary-virtual-specifier', '-Wno-c99-designator',
+    cmd += ['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-Wno-unused-variable', '-Wno-unused-but-set-variable',
+            '-Wno-unnecessary-virtual-specifier', '-Wno-c99-designator',
             '-Wno-reorder-init-list', '-Wno-deprecated-enum-enum-conversion', '-I', str(ROOT / '.cache/xnu-work/osfmk'), *extra]
     run_compile(cmd, r['directory'], Path(dst).stem)
 
@@ -635,7 +636,14 @@ if HID_SOURCE:
     import runpy
     auth_assets = runpy.run_path(str(device / 'scripts/keyboard-auth-assets.py'))
     auth_source = board_dir / 'UkeKeyboardAuthFirmware.c'
-    keyboard_auth_firmware_report = auth_assets['generate'](device, auth_source)
+    if (device / '.cache/firmware/devauth/devauth.mdt').is_file():
+        keyboard_auth_firmware_report = auth_assets['generate'](device, auth_source)
+    else:
+        auth_source.write_text('#include <stdint.h>\n'
+                               'const uint32_t uke_devauth_mdt_size = 0;\n'
+                               'const uint32_t uke_devauth_image_size = 0;\n'
+                               'const uint8_t uke_devauth_image[1] __attribute__((section("__DATA_CONST,__const"))) = {0};\n')
+        print('KeyboardAuth(QTEE/devauth): optional TA image absent; using empty default')
     compile_c(auth_source, board_dir / 'UkeKeyboardAuthFirmware.o')
     compile_cpp(KITS / 'UkeKeyboardAuth.cpp', board_dir / 'UkeKeyboardAuth.o',
                 ('-Oz', '-I', str(ROOT / 'kits/Sm7675Platform/remoteproc')))
@@ -749,15 +757,33 @@ iris_c = [*sorted((iris / 'src').glob('*.c')), iris_linux / 'iris_vpu_buffer.c',
           KITS / 'Sm7675VideoCc.c', KITS / 'Sm8550AppsSmmu.c']
 iris_cpp = [KITS / 'UkeVideoProbe.cpp', KITS / 'VideoToolboxProbe.cpp',
             *(iris / 'kernel' / name for name in ('IrisMedia.cpp', 'VtHost.cpp', 'VtParavirt.cpp'))]
-for src in iris_c:
-    compile_c(src, iris_out / (src.stem + '.o'), extra=(*iris_flags, '-Wno-unused-parameter'))
-for src in iris_cpp:
-    compile_cpp(src, iris_out / (src.stem + '.o'), iris_flags)
-run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func',
-     '--globalize-symbol=__GLOBAL__sub_I_VtParavirt.cpp',
-     iris_out / 'VtParavirt.o', iris_out / 'VtParavirt.late.o'])
-iris_objects = [iris_out / (src.stem + '.o') for src in [*iris_c, *iris_cpp[:-1]]]
-iris_objects.append(iris_out / 'VtParavirt.late.o')
+video_device = Path(os.environ['UNIXNU_DEVICE'])
+with (video_device / 'board.toml').open('rb') as board_file:
+    video_firmware_pin = tomllib.load(board_file)['video']['firmware']
+video_firmware = video_device / video_firmware_pin['path']
+video_firmware_present = video_firmware.is_file()
+if video_firmware_present:
+    require(video_firmware.stat().st_size == video_firmware_pin['bytes'] and sha(video_firmware) == video_firmware_pin['sha256'],
+            f'{video_firmware}: pinned firmware size or SHA-256 differs')
+    for src in iris_c:
+        compile_c(src, iris_out / (src.stem + '.o'), extra=(*iris_flags, '-Wno-unused-parameter'))
+    for src in iris_cpp:
+        compile_cpp(src, iris_out / (src.stem + '.o'), iris_flags)
+    run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func',
+         '--globalize-symbol=__GLOBAL__sub_I_VtParavirt.cpp',
+         iris_out / 'VtParavirt.o', iris_out / 'VtParavirt.late.o'])
+    iris_objects = [iris_out / (src.stem + '.o') for src in [*iris_c, *iris_cpp[:-1]]]
+    iris_objects.append(iris_out / 'VtParavirt.late.o')
+else:
+    # Concurrent command-line runs made the VPU firmware an optional private
+    # input: LegacyDisplayProbe calls uke_video_probe(), so provide a no-op
+    # definition when the Iris stack is not built.
+    stub = board_dir / 'UkeVideoProbeStub.cpp'
+    stub.write_text('extern "C" void uke_video_probe(void) {}\n')
+    compile_cpp(stub, board_dir / 'UkeVideoProbeStub.o', ())
+    board_objects.append(board_dir / 'UkeVideoProbeStub.o')
+    iris_objects = []
+    print('Video(SM7675/QcomIris): inputs absent; linking no-op uke_video_probe stub')
 # The GPU board object owns the manifest/status state. Keep its enlarged code
 # and writable storage (alongside pure-C ath11k driver objects) in the same
 # independently relocated mappings as Iris so native __TEXT_EXEC stays well below collection __DATA.
@@ -788,22 +814,15 @@ for obj_path in [*iris_objects, *ath11k_objects, board_dir / 'GpuPowerProbe.o']:
     if changed:
         obj_path.write_bytes(raw)
 board_objects.extend(iris_objects)
-
-video_device = Path(os.environ['UNIXNU_DEVICE'])
-with (video_device / 'board.toml').open('rb') as board_file:
-    video_firmware_pin = tomllib.load(board_file)['video']['firmware']
-video_firmware = video_device / video_firmware_pin['path']
-require(video_firmware.is_file(), f'extract the Uke VPU firmware to {video_firmware}')
-require(video_firmware.stat().st_size == video_firmware_pin['bytes'] and sha(video_firmware) == video_firmware_pin['sha256'],
-        f'{video_firmware}: pinned firmware size or SHA-256 differs')
-video_asm = iris_out / 'video-firmware.S'
-video_asm.write_text('.section __UNIXNU_RO,__firmware\n.p2align 4\n'
-                     '.globl _uke_video_firmware, _uke_video_firmware_size\n_uke_video_firmware:\n'
-                     f'.incbin {json.dumps(str(video_firmware))}\n'
-                     '_uke_video_firmware_size:\n.long . - _uke_video_firmware\n')
-video_object = iris_out / 'video-firmware.o'
-run(['xcrun', 'clang', '-target', TRIPLE, '-isysroot', sdk, '-c', video_asm, '-o', video_object])
-board_objects.append(video_object)
+if video_firmware_present:
+    video_asm = iris_out / 'video-firmware.S'
+    video_asm.write_text('.section __UNIXNU_RO,__firmware\n.p2align 4\n'
+                         '.globl _uke_video_firmware, _uke_video_firmware_size\n_uke_video_firmware:\n'
+                         f'.incbin {json.dumps(str(video_firmware))}\n'
+                         '_uke_video_firmware_size:\n.long . - _uke_video_firmware\n')
+    video_object = iris_out / 'video-firmware.o'
+    run(['xcrun', 'clang', '-target', TRIPLE, '-isysroot', sdk, '-c', video_asm, '-o', video_object])
+    board_objects.append(video_object)
 input_objects += board_objects
 # USB device mode: the Qualcomm subclass of the original AppleUSBXDCI of this fileset.
 usb_abi = json.loads(Path(__file__).resolve().with_name('usb-xdci-24A446.json').read_text())

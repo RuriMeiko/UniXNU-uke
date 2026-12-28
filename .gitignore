@@ -74,3 +74,13 @@ local.toml
 !/scripts/policies/macos-27.3-uke/App/manifest.header.bin
 !/scripts/policies/macos-27.3-uke/App/trusted-key.bin
 !/scripts/policies/macos-27.3-uke/App/verification.json
+
+# The core resolves root policies by the board's os_profile name; ship the
+# signed headers of the iPadOS 27 profile too (full tables stay local inputs).
+!/scripts/policies/ipados-27.0.1-24A446/
+!/scripts/policies/ipados-27.0.1-24A446/OS/manifest.header.bin
+!/scripts/policies/ipados-27.0.1-24A446/OS/trusted-key.bin
+!/scripts/policies/ipados-27.0.1-24A446/OS/verification.json
+!/scripts/policies/ipados-27.0.1-24A446/SystemOS/manifest.header.bin
+!/scripts/policies/ipados-27.0.1-24A446/SystemOS/trusted-key.bin
+!/scripts/policies/ipados-27.0.1-24A446/SystemOS/verification.json

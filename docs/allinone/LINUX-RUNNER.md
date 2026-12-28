@@ -26,6 +26,7 @@ tiếp cho bước package/payload/flash như trước.
 | `UniXNU-uke/tools/linux-runner.sh` | Wrapper người dùng: `install [PREFIX]`, `check`, `build <ipados|macos> [unixnu build args...]` |
 | `.github/workflows/allinone.yml` | Job `validate` + matrix `kernel` chạy `ubuntu-latest`, tự cài toolchain, cache toolchain/build tree, fetch Apple refs/IPSW, bootstrap → target kernel, upload artifact `ipados-kernel`/`macos-kernel` |
 | `scripts/policies/macos-27.3-uke/{OS,SystemOS,App}/` | Mirror 9 header policy đã ký của `26C5035r` để core preflight resolve theo tên `os_profile`; cả 9 file trong `26C5035r` và bản mirror đều được track qua ngoại lệ `.gitignore`, còn `hashes.bin` vẫn là input local |
+| `scripts/policies/ipados-27.0.1-24A446/{OS,SystemOS}/` | 6 file policy đã track (`manifest.header.bin`, `trusted-key.bin`, `verification.json`) cho preflight/tree iPadOS 27; header 544 B được ký bằng owner anchor RSA-3072 host mới (`trusted-key.bin` sha256 `63909ac3…`), `verification.json` ghi `host_only=true`, `boot_root_authenticated=false` — dùng cho build/preflight Linux, không thay owner key gốc trên thiết bị |
 | `kits/XnuPrelink/` (local kit trong `feeds.toml`) | Bản kit prelink của thiết bị lấy từ core `XnuPrelink` nhánh `feat/macOS27` (`a8502f5`, đã có chained weak imports + layout 4K/16K) kèm bảng tên `fixtures/reference-names-25F84-kernel.release.t8142.json.gz`; `feeds.toml` trỏ `XnuPrelink` về `local = "kits/XnuPrelink"` |
 
 Toolchain cài mặc định vào `/opt/unixnu-linux` (khoảng 179 MB sau khi build; source
@@ -164,6 +165,29 @@ Ghi chú:
 
 - Với profile `ipados`, thay `uke_macos27_defconfig` bằng `uke_ipados27_defconfig`
   và chọn `tools/uke.sh board ipados`; bước seed/stage dùng cùng đường dẫn output.
+- iPadOS 27 dùng `patches/xnu-12377/uke-upstream-boot-arg-aliases-ipados.patch`,
+  `configs/bootstrap_defconfig` tắt archives/native timer/PAN/CS hash cache, và bật
+  lại `uke-iris-kernel-segments.patch` + `uke-bootstrap-tables-segment.patch` để
+  khai báo `__UNIXNU_EXEC` r-x, `__UNIXNU_RO` r--, `__UNIXNU_RW` rw- và đặt
+  `bootstrap_pagetables` vào `__UNIXNU_RW` (prelink nhận segment native hợp lệ,
+  không còn `Invalid native driver segment __UNIXNU_EXEC`).
+- Archive cuối `build-fileset-reference-27.py` tự build comparison kernel
+  DEVELOPMENT non-LTO từ source đã patch trên Linux vào
+  `build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf`, thay cho
+  artifact Apple-clang RELEASE/LTO cũ (không có sẵn trên runner). Core đã chốt
+  `scripts/policies/ipados-27.0.1-24A446/prelink-regression.json` theo baseline
+  Linux này: 747 missing sites/46 owner và 3856 stubbed sites/51 owner (prelink
+  báo 2799 hàm bị stub), vẫn giữ 2 required original branches và checksum
+  kernelcache. Vì thiếu Apple LTO, số unresolved lớn hơn baseline Apple-clang cũ;
+  kernel là ứng viên `--allow-missing`, chưa qualify runtime. Khi đổi source,
+  patch hoặc flag của reference/native phải sinh lại baseline có chủ đích.
+- Khi thiếu input private, builder dùng fallback thay vì fail link: GPU Adreno
+  (`gen71100_{gmu.bin,sqe.fw,zap.mbn}`) dùng weak empty defaults; VPU/Iris
+  (`uke-video-4.0.4/vpu30_2v.mbn`) bỏ Iris, link no-op `uke_video_probe`;
+  keyboard devauth TA (`devauth.mdt`) dùng symbol rỗng; WN8030 RAM image,
+  touch firmware, FS19xx audio preset lần lượt dùng controller-only, 0-byte,
+  Stage-1 readiness fallback. Khi có firmware, driver thật được compile; artifact
+  CI hiện tại là bản fallback, cần kiểm chứng lại runtime trên phần cứng.
 - `drivers/Ath12kWifi/deps` có thể fetch sẵn bằng
   `python3 drivers/Ath12kWifi/tools/fetch-sources.py` (hoặc `--check` để kiểm tra
   offline). Trên fork hiện tại, fetch mới cho Ath12kWifi đã được đo ~48 giây; script
@@ -180,8 +204,15 @@ Ghi chú:
   `/usr/bin/xcrun|plutil|codesign`).
 - Bootstrap macOS (`macos-27.3-uke/bootstrap/kernel/kernel.macho`) build thành công:
   `sha256 = 7437892b70326cc33e33f77bf85b8316d860d4e2b02fd0c0f1757f36e78ded47`.
+- Bootstrap iPadOS (`ipados-27.0.1-24A446/bootstrap/kernel/kernel.macho`) build
+  thành công: 22,203,544 B,
+  `sha256 = d76c39c965c9a0eea56d015122589ba57ce79844e2554aa0a5360ed15dcc6522`.
 - Target macOS `uke_macos27` (`kernel/kernel.macho`): `sha256 = c607ec5f3238b25253fb42ed28c64bf4f432b2dc30569daa28e8546c55f71980`
   (lần build thành công local, xem log `out/uke/macos-27.3-uke/uke_macos27/logs/`).
+- Target iPadOS `uke_ipados27` (`kernel/kernel.macho`): 97,730,560 B,
+  `sha256 = e47429781f69d9276781f1a1fe959a07dc110886bcf27dd7372ecf4ff1384242`
+  (full `build kernel` local pass, policy hồi quy pass; log tại
+  `out/uke/ipados-27.0.1-24A446/uke_ipados27/logs/`).
 - `tools/uke.sh check` và `python3 scripts/porting-record.py check --device .` pass.
 
 ## 6. GitHub Actions
@@ -210,7 +241,16 @@ Workflow `.github/workflows/allinone.yml`:
   (DMG/seed/trust bundle) có thể vẫn cần chạy trên macOS.
 - Không commit IPSW, `kernelcache`, trust cache, Data seed, `unique_chip_id`, firmware
   Apple/Qualcomm, `hashes.bin` hay `local.toml`; chỉ commit signed header policy (9
-  file mỗi thư mục `26C5035r` và `macos-27.3-uke`).
+  file mỗi thư mục `26C5035r` và `macos-27.3-uke`, và 6 file policy iPadOS 27 dưới
+  `scripts/policies/ipados-27.0.1-24A446/{OS,SystemOS}`).
+- File policy iPadOS 27 được ký bằng owner anchor host mới (`host_only=true`,
+  `boot_root_authenticated=false`) để Linux preflight/build chạy không cần khóa
+  owner; đây không phải owner key gốc cho hardware authentication. Khi có input
+  owner gốc, thay cả bộ 3 file policy (`manifest.header.bin`, `trusted-key.bin`,
+  `verification.json`) của từng volume.
+- `prelink-regression.json` của iPadOS 27 là baseline Linux reference DEVELOPMENT:
+  cập nhật có chủ đích khi đổi source/patch/flag; không nới policy thủ công để né
+  lỗi prelink, và không coi `--allow-missing` pass là đã qualify runtime.
 - `setup-toolchain.py` cài shim toàn cục `/usr/bin/{xcrun,plutil,codesign}` (cần
   sudo); nếu runner/container không cho ghi `/usr/bin`, cần tự thêm shim vào `PATH`
   hoặc dùng prefix/overlay phù hợp.

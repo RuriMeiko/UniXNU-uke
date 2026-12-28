@@ -28,7 +28,7 @@ extern "C" IOReturn native_legacy_external_publish(IOService *) __attribute__((w
 extern "C" IOReturn native_legacy_external_connect(const NativeExternalDisplayLink *) __attribute__((weak_import));
 static bool primaryFrameRetired;
 
-static void prepareExternalDisplay(IOPlatformExpert *platform, IORegistryEntry *tree) {
+static void prepareExternalDisplay(IOService *platform, IORegistryEntry *tree) {
     unsigned enabled=0;
     if(!&native_legacy_external_publish || !platform || !tree ||
        !PE_parse_boot_argn("uke-dp-desktop",&enabled,sizeof(enabled)) || enabled!=1)return;

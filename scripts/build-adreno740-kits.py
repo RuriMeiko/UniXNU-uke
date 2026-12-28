@@ -66,17 +66,23 @@ embedded = [('_native_adreno_firmware_image', 'gen71100_gmu.bin'),
             ('_native_adreno_sqe_firmware_image', 'gen71100_sqe.fw'),
             ('_native_adreno_zap_image', 'gen71100_zap.mbn')]
 assembly = ['.section __DATA_CONST,__const']
+present = 0
 for label, key in embedded:
     path = local / key
-    blob = path.read_bytes() if path.is_file() else b''
+    if not path.is_file():
+        print('WARN: %s is absent; %s keeps its weak empty definition' % (key, label))
+        continue
+    blob = path.read_bytes()
     if len(blob) != pins[key]['bytes'] or hashlib.sha256(blob).hexdigest() != pins[key]['sha256']:
-        sys.exit('firmware %s is missing or does not match its pin' % key)
+        sys.exit('firmware %s does not match its pin' % key)
     assembly += ['.p2align 12', '.globl ' + label, label + ':', '.incbin ' + json.dumps(str(path)), label + '_end:',
                  '.p2align 3', '.globl ' + label + '_size', label + '_size:', '.quad ' + label + '_end-' + label]
-(out / 'firmware.S').write_text('\n'.join(assembly) + '\n')
-subprocess.run(['xcrun', 'clang', '-target', TRIPLE, '-Wno-incompatible-sysroot', '-c', out / 'firmware.S',
-                '-o', out / 'firmware.o'], check=True)
-objects.append(out / 'firmware.o')
+    present += 1
+if present:
+    (out / 'firmware.S').write_text('\n'.join(assembly) + '\n')
+    subprocess.run(['xcrun', 'clang', '-target', TRIPLE, '-Wno-incompatible-sysroot', '-c', out / 'firmware.S',
+                    '-o', out / 'firmware.o'], check=True)
+    objects.append(out / 'firmware.o')
 archive = out / 'libAdreno740.a'
 subprocess.run(['xcrun', 'ar', 'rcs', archive, *objects], check=True)
 defined = subprocess.run(['xcrun', 'nm', '-g', archive], capture_output=True, text=True).stdout

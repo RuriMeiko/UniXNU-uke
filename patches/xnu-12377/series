@@ -105,7 +105,7 @@ uke-backlight-runtime.patch
 uke-adt-driver-args.patch
 
 # Legacy sheng-* and upstream argument names share the existing precedence.
-uke-upstream-boot-arg-aliases.patch
+uke-upstream-boot-arg-aliases-ipados.patch
 
 # Keep loader-approved outside-window DRAM Normal for GPU WC mappings.
 # temporarily skipped conflict: uke-outside-dram-wc.patch
@@ -196,8 +196,8 @@ uke-usb-hid-rpc-trace.patch
 # temporarily skipped conflict: uke-widget-bundle-identity-trace.patch
 
 # Place Iris code and signed firmware in dedicated read-only kernel mappings.
-# temporarily skipped conflict: uke-iris-kernel-segments.patch
-# temporarily skipped conflict: uke-bootstrap-tables-segment.patch
+uke-iris-kernel-segments.patch
+uke-bootstrap-tables-segment.patch
 # temporarily skipped conflict: uke-zone-map-va-budget.patch
 
 # iPadOS parity: global read-only shader cache and a VM-disjoint private GPU pool.

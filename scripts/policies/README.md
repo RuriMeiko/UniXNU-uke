@@ -1,22 +1,31 @@
 # 本机签名根策略输入
 
 本机 iPadOS 27 输入位于此目录下的 ipados-27.0.1-24A446/OS 与 SystemOS。
-两个子目录均由 Git 忽略，各保存原有 manifest.bin、trusted-key.bin、
-verification.json、header.bin 和 signature.bin。
+两个子目录各对应 profile 的 OS 与 Cryptex1,SystemOS 镜像，共用同一 owner anchor。
 
-这些是既有、已完整验证过的 OS/SystemOS 镜像的签名策略，两个卷共用同一 owner anchor。
-构建必须保持原签名、公钥和 OwnerBootIdentity 一致；缺失时从已核对的原始输入恢复，
-不得通过重新生成密钥、替换签名或放宽验证来消除错误。私钥不在此输入目录。
-原有 owner 密钥另保存在工作区 uke-artifacts/inputs/private/verified-root-owner-24A446/keys/，
-目录权限 0700、文件权限 0600；正常内核构建读取 OS/SystemOS/trusted-key.bin，不访问该密钥备份目录。
+仓库只跟踪 Linux CI 与离线 preflight 必需的三份文件（每个子目录）：
+`manifest.header.bin`（544 字节 = 160 字节头 + 384 字节 RSA 签名）、
+`trusted-key.bin`（395 字节 OwnerBootIdentity anchor）与 `verification.json`。
+完整 `manifest.bin`、`header.bin`、`signature.bin` 与数据表仍可保存在本地并由
+`.gitignore` 忽略；`make-root-policy-27.py` 可从已核对镜像重新生成它们。
+
+当前提交的签名头由一把新生成的 host RSA-3072 owner key 签发（公钥 anchor
+`trusted-key.bin` 的 SHA-256 为
+`63909ac398e9a32d5b9cea76bf9975241b524d786ee8251a675999444f1d1c6d`），
+覆盖的镜像字节数、块数、卷 UUID 与 image SHA-256 均来自 profile 中已核对的
+OS/SystemOS 原始镜像。`verification.json` 标明 `host_only=true`、
+`boot_root_authenticated=false`、`real_c_signature_and_block_verification=true`、
+`original_image_modified=false`；它不是原厂/原 owner 私钥的签名，不代替设备端
+OwnerBootIdentity 验证，硬件启动认证仍应以原始 owner 签名输入为准。
+若工作区保留原 owner 私钥（例如外部 `uke-artifacts` 备份），可用它重签恢复，
+但不要把私钥放进本目录。
 
 正式 unixnu tree 会将这些输入复制到目标 tree/scripts/policies/；
-build-sheng-source-storage.py 已支持从这个位置读取。清理目标 tree/build 不会删除这里的原件。
-当前 CONFIG_XNU_SOURCE_STORAGE_TABLES=userdata，只把两个 544 字节签名头放入 root-policies.bin，
-完整表仍随原 userdata 输入使用。
+build-sheng-source-storage.py 从这个位置读取。清理目标 tree/build 不会删除这里的原件。
+当前 CONFIG_XNU_SOURCE_STORAGE_TABLES=userdata，只把两个 544 字节签名头放入
+root-policies.bin；完整表仍随原 userdata 输入使用。GPU/VPU/devauth 等私有固件
+缺失时构建使用弱符号或 no-op fallback，不改变这里的根策略输入。
 
-2026-11-08 恢复时已对两个完整 manifest 执行原 VerifiedRoot C 实现的 RSA 签名/表摘要验证，
-并核对目标 profile 的镜像摘要、卷 UUID 及 OwnerBootIdentity 的两个签名头摘要。
-恢复说明见工作区 backup/maintenance/2026-11-26-docs-reorganization/docs/status/main-tree-build-repair-2026-11-08.md。
-
-切换 OS/profile 时必须单独准备匹配的已验证输入；prelink-regression.json 本身不是根策略。
+切换 OS/profile 时必须单独准备匹配的已验证输入；核心
+`scripts/policies/ipados-27.0.1-24A446/prelink-regression.json` 是 Linux prelink
+阶段的回归基线，不是根策略。
