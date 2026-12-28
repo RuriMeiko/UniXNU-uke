@@ -48,13 +48,17 @@ local.toml
 local.toml
 
 # Original signed root-policy inputs; assembled scripts are disposable copies.
+# 26C5035r signed headers are committed (shared with the macOS profile); local
+# IPSW-derived tables (hashes.bin, manifest.bin, ...) stay outside Git.
 /scripts/policies/*/
 !/scripts/policies/26C5035r/
-!/scripts/policies/26C5035r/**
-!/scripts/policies/macos-27.3-uke/
-!/scripts/policies/macos-27.3-uke/**
-
-# The 26C5035r tables are local IPSW-derived inputs and remain outside Git.
-/scripts/policies/26C5035r/
-/scripts/policies/macos-27.3-uke/
+!/scripts/policies/26C5035r/OS/manifest.header.bin
+!/scripts/policies/26C5035r/OS/trusted-key.bin
+!/scripts/policies/26C5035r/OS/verification.json
+!/scripts/policies/26C5035r/SystemOS/manifest.header.bin
+!/scripts/policies/26C5035r/SystemOS/trusted-key.bin
+!/scripts/policies/26C5035r/SystemOS/verification.json
+!/scripts/policies/26C5035r/App/manifest.header.bin
+!/scripts/policies/26C5035r/App/trusted-key.bin
+!/scripts/policies/26C5035r/App/verification.json
 
