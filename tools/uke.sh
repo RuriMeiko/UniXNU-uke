@@ -1,23 +1,52 @@
 #!/usr/bin/env bash
 # UKE All-in-One — entrypoint tạm thời cho board/profile/build.
-# Dùng: tools/uke.sh board <ipados|macos> | status | check | build <ipados|macos> [kernel|payload|package]
+# Dùng: tools/uke.sh board <ipados|macos> | status | list | check
+#       tools/uke.sh build <ipados|macos> [kernel|payload|package]
+#       tools/uke.sh all [kernel|payload|package]
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-core="$(cd "$repo/../UniXNU" 2>/dev/null && pwd || true)"
+
+resolve_core() {
+  local c
+  for c in "${UNIXNU_CORE:-}" "$repo/../UniXNU" "$repo/../../UniXNU" "$repo/../../repos/UniXNU"; do
+    if [ -n "$c" ] && [ -x "$c/unixnu" ]; then
+      (cd "$c" && pwd)
+      return 0
+    fi
+  done
+  return 1
+}
+core="$(resolve_core || true)"
 
 usage() {
   cat <<'EOF'
 Usage:
   tools/uke.sh board <ipados|macos>       Chọn board.toml theo profile
   tools/uke.sh status                     In trạng thái repo/board/pins
-  tools/uke.sh check                      Kiểm tra syntax + board.toml + configs
+  tools/uke.sh list                       Liệt kê boards và configs
+  tools/uke.sh check                      Kiểm tra syntax + TOML + board/configs
   tools/uke.sh build <ipados|macos> [kernel|payload|package]
                                           Chọn board rồi gọi UniXNU (cần ../UniXNU)
+  tools/uke.sh all [kernel|payload|package]
+                                          Build lần lượt ipados rồi macos
 EOF
 }
 
 cmd_board() {
   "$repo/scripts/use-board.sh" "${1:-}"
+}
+
+active_profile() {
+  local p name
+  for p in "$repo"/boards/*/board.toml; do
+    [ -f "$p" ] || continue
+    name="$(basename "$(dirname "$p")")"
+    if cmp -s "$repo/board.toml" "$p"; then
+      echo "$name"
+      return 0
+    fi
+  done
+  echo "custom"
 }
 
 cmd_status() {
@@ -26,47 +55,127 @@ cmd_status() {
   echo "commit    : $(git -C "$repo" log -1 --format='%h %cs %s' 2>/dev/null || echo '-')"
   echo "os_profile: $(grep -m1 '^os_profile' "$repo/board.toml" 2>/dev/null || echo '-')"
   echo "defconfig : $(grep -m1 '^defconfig' "$repo/board.toml" 2>/dev/null || echo '-')"
+  echo "active    : $(active_profile)"
   echo "boards    : $(ls "$repo/boards" 2>/dev/null | tr '\n' ' ')"
   echo "core      : ${core:-MISSING (../UniXNU)}"
   echo "remotes   :"
-  git -C "$repo" remote -v | sed 's/^/  /'
+  git -C "$repo" remote -v 2>/dev/null | sed 's/^/  /' || true
+}
+
+cmd_list() {
+  echo "boards:"
+  local p name profile defconfig
+  for p in "$repo"/boards/*/board.toml; do
+    [ -f "$p" ] || continue
+    name="$(basename "$(dirname "$p")")"
+    profile="$(sed -n 's/^[[:space:]]*os_profile[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$p" | head -n1)"
+    defconfig="$(sed -n 's/^[[:space:]]*defconfig[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$p" | head -n1)"
+    printf '  %-8s os_profile=%s defconfig=%s\n' "$name" "${profile:--}" "${defconfig:--}"
+  done
+  echo "configs:"
+  local c
+  for c in "$repo"/configs/*; do
+    [ -f "$c" ] && printf '  %s\n' "$(basename "$c")"
+  done
 }
 
 cmd_check() {
-  echo "[1/4] bash -n scripts/use-board.sh tools/uke.sh"
+  echo "[1/5] bash -n scripts/use-board.sh tools/uke.sh"
   bash -n "$repo/scripts/use-board.sh" "$repo/tools/uke.sh"
-  echo "[2/4] board.toml + boards/*/board.toml là TOML hợp lệ"
+
+  echo "[2/5] TOML boards/feeds + cấu trúc board/config"
   python3 - "$repo" <<'PY'
-import sys, tomllib, pathlib
+import pathlib, sys, tomllib
 repo = pathlib.Path(sys.argv[1])
-for p in [repo/'board.toml', repo/'boards/ipados/board.toml', repo/'boards/macos/board.toml']:
+required = [repo / 'board.toml', repo / 'feeds.toml', repo / 'unixnu.lock',
+            repo / 'local.toml.example']
+for p in required:
+    with open(p, 'rb') as f:
+        tomllib.load(f)
+boards = sorted((repo / 'boards').glob('*/board.toml'))
+names = [p.parent.name for p in boards]
+for want in ('ipados', 'macos'):
+    if want not in names:
+        raise SystemExit(f'missing boards/{want}/board.toml')
+for p in boards:
     with open(p, 'rb') as f:
         d = tomllib.load(f)
-    print(f"  ok {p.relative_to(repo)}: os_profile={d.get('board',{}).get('os_profile')} defconfig={d.get('kernel',{}).get('defconfig')}")
+    profile = d.get('board', {}).get('os_profile')
+    defconfig = d.get('kernel', {}).get('defconfig')
+    if not profile:
+        raise SystemExit(f'{p.relative_to(repo)}: missing [board] os_profile')
+    if not defconfig:
+        raise SystemExit(f'{p.relative_to(repo)}: missing [kernel] defconfig')
+    cfg = repo / 'configs' / defconfig
+    if not cfg.is_file():
+        raise SystemExit(f'{p.relative_to(repo)}: missing configs/{defconfig}')
+    print(f'  ok {p.relative_to(repo)}: os_profile={profile} defconfig={defconfig}')
+with open(repo / 'board.toml', 'rb') as f:
+    active = tomllib.load(f)
+print(f"  ok board.toml: os_profile={active.get('board',{}).get('os_profile')} defconfig={active.get('kernel',{}).get('defconfig')}")
 PY
-  echo "[3/4] board.toml khớp một trong hai snapshot"
-  if cmp -s "$repo/board.toml" "$repo/boards/ipados/board.toml"; then echo "  active = ipados";
-  elif cmp -s "$repo/board.toml" "$repo/boards/macos/board.toml"; then echo "  active = macos";
-  else echo "  active = custom (khác cả 2 snapshot)"; fi
-  echo "[4/4] configs tồn tại"
-  test -f "$repo/configs/uke_ipados27_defconfig" && echo "  ok configs/uke_ipados27_defconfig"
-  test -f "$repo/configs/uke_macos27_defconfig" && echo "  ok configs/uke_macos27_defconfig"
+
+  echo "[3/5] board.toml khớp một trong hai snapshot"
+  local active
+  active="$(active_profile)"
+  if [ "$active" = "custom" ]; then
+    echo "  active = custom (khác cả 2 snapshot)"
+  else
+    echo "  active = $active"
+  fi
+
+  echo "[4/5] configs profile tồn tại"
+  local cfg
+  for cfg in configs/uke_ipados27_defconfig configs/uke_macos27_defconfig; do
+    if [ -f "$repo/$cfg" ]; then
+      echo "  ok $cfg"
+    else
+      echo "  MISSING $cfg" >&2
+      exit 1
+    fi
+  done
+
+  echo "[5/5] workflow + ignores"
+  test -f "$repo/.github/workflows/allinone.yml" && echo "  ok .github/workflows/allinone.yml"
+  grep -q '^local\.toml$' "$repo/.gitignore" && echo "  ok local.toml ignored"
 }
 
 cmd_build() {
   local profile="${1:-}" phase="${2:-kernel}"
   [ -n "$profile" ] || { usage; exit 2; }
-  [ -n "$core" ] && [ -x "$core/unixnu" ] || { echo "missing ../UniXNU/unixnu" >&2; exit 1; }
+  case "$profile" in
+    ipados|macos) ;;
+    *) echo "unknown profile: $profile" >&2; usage; exit 2 ;;
+  esac
+  case "$phase" in
+    kernel|payload|package) ;;
+    *) echo "unknown phase: $phase" >&2; usage; exit 2 ;;
+  esac
+  [ -n "$core" ] || { echo "missing ../UniXNU/unixnu (set UNIXNU_CORE or clone ../UniXNU)" >&2; exit 1; }
   cmd_board "$profile"
   echo "==> build $phase ($profile)"
   (cd "$core" && ./unixnu build "$phase" -D "$repo")
 }
 
+cmd_all() {
+  local phase="${1:-kernel}"
+  case "$phase" in
+    kernel|payload|package) ;;
+    *) echo "unknown phase: $phase" >&2; usage; exit 2 ;;
+  esac
+  local profile
+  for profile in ipados macos; do
+    cmd_build "$profile" "$phase"
+  done
+}
+
 case "${1:-}" in
   board) shift; cmd_board "${1:-}" ;;
   status) cmd_status ;;
+  list) cmd_list ;;
   check) cmd_check ;;
   build) shift; cmd_build "${1:-}" "${2:-kernel}" ;;
+  all) shift; cmd_all "${1:-kernel}" ;;
   -h|--help|help|'') usage ;;
   *) echo "unknown command: $1" >&2; usage; exit 2 ;;
 esac

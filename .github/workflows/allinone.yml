@@ -1,0 +1,265 @@
+name: allinone
+
+# Dual-profile CI for UKE All-in-One (Xiaomi Pad 7 / POCO Pad X1, uke, SM7675):
+#
+#   ipados -> boards/ipados/board.toml + configs/uke_ipados27_defconfig
+#             (iPadOS 27.0.1 / 24A446, 4 KiB)
+#   macos  -> boards/macos/board.toml  + configs/uke_macos27_defconfig
+#             (macOS 27.3 / 26C5035r, 16 KiB)
+#
+# The kernel build drives xnu with xcodebuild and Apple's MIG, so both profiles
+# run on a macOS runner (macos-latest is GitHub's current macOS 26 image; use
+# macos-26 explicitly if the label moves). The Linux job only validates shells,
+# board TOML and tooling and needs neither the UniXNU checkout nor private
+# inputs.
+#
+# Secrets: none are required. The kernel build fetches the public Apple
+# references and the profile IPSW through ./unixnu. Private inputs for local
+# payload/package builds (IPSW cache, trust cache, Data seed, unique chip id,
+# gen71100/modem/ADSP/WCN6750/ODM firmware, root policy tables) stay outside
+# Git; see docs/allinone/SETUP-INPUTS.md.
+#
+# The core checkout is the fork named in docs/allinone/UPSTREAM.md. Keep its
+# ruri/allinone branch carrying the OS profiles both boards name (including
+# macos-27.3-uke) before relying on the macOS leg.
+
+on:
+  push:
+    branches: [ruri/allinone]
+    paths:
+      - 'board.toml'
+      - 'boards/**'
+      - 'configs/**'
+      - 'feeds.toml'
+      - 'unixnu.lock'
+      - 'proprietary-files.txt'
+      - 'scripts/**'
+      - 'tools/**'
+      - 'docs/allinone/**'
+      - '.github/workflows/allinone.yml'
+  pull_request:
+    paths:
+      - 'board.toml'
+      - 'boards/**'
+      - 'configs/**'
+      - 'feeds.toml'
+      - 'unixnu.lock'
+      - 'scripts/**'
+      - 'tools/**'
+      - '.github/workflows/allinone.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: allinone-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CACHE_SCHEMA: v1
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the device repository
+        uses: actions/checkout@v4
+        with:
+          path: UniXNU-uke
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check shell syntax and board TOML
+        working-directory: UniXNU-uke
+        run: |
+          bash -n scripts/use-board.sh tools/uke.sh
+          python3 - <<'PY'
+          import pathlib, tomllib
+          root = pathlib.Path('.')
+          boards = sorted((root / 'boards').glob('*/board.toml'))
+          assert [p.parent.name for p in boards] == ['ipados', 'macos'], boards
+          for path in [root / 'board.toml', root / 'feeds.toml',
+                       root / 'unixnu.lock', root / 'local.toml.example', *boards]:
+              tomllib.loads(path.read_text())
+              print(f'ok {path}')
+          for board in boards:
+              data = tomllib.loads(board.read_text())
+              assert data['board']['os_profile'], board
+              defconfig = data['kernel']['defconfig']
+              assert (root / 'configs' / defconfig).is_file(), (board, defconfig)
+              print(f"ok {board.parent.name}: {data['board']['os_profile']} -> {defconfig}")
+          for name in ('uke_ipados27_defconfig', 'uke_macos27_defconfig'):
+              assert (root / 'configs' / name).is_file(), name
+          print('ok profile defconfigs')
+          PY
+
+      - name: Run the local device checks
+        working-directory: UniXNU-uke
+        run: tools/uke.sh check
+
+  kernel:
+    runs-on: macos-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: ipados
+            defconfig: uke_ipados27_defconfig
+            board: boards/ipados/board.toml
+          - profile: macos
+            defconfig: uke_macos27_defconfig
+            board: boards/macos/board.toml
+    env:
+      HOST_COMPAT_CFLAGS: ''
+      HOST_COMPAT_LIBS: ''
+    steps:
+      - name: Check out the device repository
+        uses: actions/checkout@v4
+        with:
+          path: UniXNU-uke
+
+      - name: Check out UniXNU
+        uses: actions/checkout@v4
+        with:
+          repository: RuriMeiko/UniXNU
+          ref: ruri/allinone
+          path: UniXNU
+
+      - name: Record the UniXNU revision
+        id: base
+        working-directory: UniXNU
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Homebrew downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/Homebrew
+          key: brew-${{ runner.os }}-${{ hashFiles('UniXNU-uke/.github/workflows/allinone.yml') }}
+          restore-keys: brew-${{ runner.os }}-
+
+      - name: Restore the build tree
+        uses: actions/cache@v4
+        with:
+          path: |
+            UniXNU/out
+            UniXNU-uke/.cache
+          key: unixnu-allinone-${{ env.CACHE_SCHEMA }}-${{ matrix.profile }}-${{ steps.base.outputs.sha }}-${{ hashFiles('UniXNU-uke/boards/**', 'UniXNU-uke/board.toml', 'UniXNU-uke/feeds.toml', 'UniXNU-uke/unixnu.lock', 'UniXNU-uke/configs/**', 'UniXNU-uke/scripts/**', 'UniXNU-uke/patches/**', 'UniXNU-uke/package/**', 'UniXNU-uke/drivers/**', 'UniXNU-uke/kits/**', 'UniXNU/patches/**', 'UniXNU-uke/.github/workflows/allinone.yml') }}
+
+      - name: Report the runner toolchain
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcode-select -p
+          xcrun -sdk iphoneos -find mig || echo 'mig not found for iphoneos'
+
+      - name: Install the host tools
+        run: |
+          brew install cmake ninja unifdef llvm mtools dtc
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
+
+      - name: Verify the tools unixnu checks for
+        run: |
+          for tool in git make clang cmake ninja unifdef mtools dtc xcodebuild; do
+            printf '%-10s %s\n' "$tool" "$(command -v "$tool" || echo MISSING)"
+          done
+
+      - name: Select the ${{ matrix.profile }} board
+        working-directory: UniXNU-uke
+        run: |
+          tools/uke.sh board ${{ matrix.profile }}
+          tools/uke.sh status
+          tools/uke.sh check
+
+      - name: Fetch the Apple references
+        working-directory: UniXNU
+        run: |
+          ./unixnu fetch xnu libplatform libdispatch AvailabilityVersions libpthread \
+                          corecrypto-2023 IOStorageFamily -D ../UniXNU-uke
+
+      - name: Fetch the target IPSW members
+        working-directory: UniXNU
+        run: ./unixnu ipsw fetch -D ../UniXNU-uke
+
+      - name: Bootstrap kernel and prelinked candidate
+        working-directory: UniXNU
+        run: |
+          ./unixnu defconfig bootstrap_defconfig -D ../UniXNU-uke
+          ./unixnu build kernel -D ../UniXNU-uke
+          test -f out/uke/kernel/kernel.macho
+          test -f out/uke/kernel/kernel.json
+          mkdir -p out/uke/tree/build/native-prelink
+          cp out/uke/kernel/kernel.macho \
+             out/uke/tree/build/native-prelink/native-owner-mobile-graphics-candidate.macho
+          cp out/uke/kernel/kernel.json \
+             out/uke/tree/build/native-prelink/native-owner-mobile-graphics-candidate.json
+          cp out/uke/kernel/kernel.macho \
+             out/uke/tree/build/native-prelink/native-owner-ufs-cpu-desktop-v9-hid-init-candidate.macho
+          cp out/uke/kernel/kernel.json \
+             out/uke/tree/build/native-prelink/native-owner-ufs-cpu-desktop-v9-hid-init-candidate.json
+          # Do not leave the bootstrap kernel where the result step would
+          # upload it as the profile kernel.
+          rm -f out/uke/kernel/kernel.macho out/uke/kernel/kernel.json
+
+      - name: Seed the display ABI observation cache
+        working-directory: UniXNU
+        run: |
+          mkdir -p out/uke/tree/build/display-analysis
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('out/uke/tree/build/display-analysis/mobile-graphics-legacy-abi.json')
+          if not p.exists():
+              p.write_text(json.dumps({'runtime_metadata_checkpoint_sha256': '3044c2beff552911605994c0dc7aa73182066cbb5aed0b396999ceeb5a96da2b'}) + '\n')
+          PY
+
+      - name: Stage the inputs the board archive list reads
+        working-directory: UniXNU
+        run: |
+          workspace=out/uke/tree
+          ( cd "$workspace" && python3 scripts/gen-touch-firmware.py )
+          mkdir -p "$workspace/.cache/firmware/kernelcache.macho"
+          source=$(find out -name 'kernelcache.decompressed' -print -quit)
+          test -n "$source"
+          echo "kernelcache: $source"
+          cp "$source" "$workspace/.cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed"
+
+      - name: Build and prelink the ${{ matrix.profile }} kernel
+        working-directory: UniXNU
+        run: |
+          ./unixnu defconfig ${{ matrix.defconfig }} -D ../UniXNU-uke
+          ./unixnu status
+          ./unixnu build kernel -D ../UniXNU-uke
+
+      - name: Record the result
+        working-directory: UniXNU
+        if: always()
+        run: |
+          mkdir -p ../artifacts-${{ matrix.profile }}
+          if [ -f out/uke/kernel/kernel.macho ]; then
+            cp out/uke/kernel/kernel.macho ../artifacts-${{ matrix.profile }}/
+            cp out/uke/kernel/kernel.json ../artifacts-${{ matrix.profile }}/ 2>/dev/null || true
+            shasum -a 256 out/uke/kernel/kernel.macho | tee ../artifacts-${{ matrix.profile }}/kernel.macho.sha256
+          else
+            echo "kernel.macho was not produced" | tee ../artifacts-${{ matrix.profile }}/MISSING.txt
+          fi
+          cp -r out/uke/logs ../artifacts-${{ matrix.profile }}/logs 2>/dev/null || true
+          ls -l ../artifacts-${{ matrix.profile }}
+
+      - name: Upload the ${{ matrix.profile }} kernel
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.profile }}-kernel
+          path: artifacts-${{ matrix.profile }}/
+          if-no-files-found: warn
+          retention-days: 14
