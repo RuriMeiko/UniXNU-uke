@@ -59,8 +59,8 @@ revision = "59eafda80cf40f7b24d0890b913a87040a57b60c"
 [device]
 name = "uke"
 soc = "SM7675"
-os_profile = "macos-27.3-uke"
-summary = "Xiaomi Pad 7 targets macOS 27.3 (26C5035r) with 16 KiB CPU and 4 KiB GPU SMMU, retaining Uke graphics, PSCI sleep/wake, Wi-Fi auto-reconnect, touch, keyboard cover/trackpad, Bluetooth, ACM/SEP and USB adaptations (device-verified)."
+os_profile = "ipados-27.0.1-24A446"
+summary = "Xiaomi Pad 7 dual-profile port. iPadOS 24A446 16 KiB passes the prelink regression policy with a separate Mac RELEASE/LTO reference. Runtime qualification is pending. Earlier device results apply to their recorded revisions only. No hardware test of this build."
 
 [[area]]
 id = "configuration"
@@ -74,6 +74,14 @@ components = [
   "QcomDwc3",
 ]
 paths = [
+  "scripts/dual-boot.sh",
+  "scripts/test-dual-boot.sh",
+  "scripts/uke-backup.py",
+  "scripts/test-uke-backup.py",
+  "scripts/use-board.sh",
+  "kits/XnuPrelink/fileset_match.py",
+  "kits/XnuPrelink/fileset_layout.py",
+  "kits/XnuPrelink/test_fileset_match.py",
   "patches/xnu-12377/uke-event-sources-active.patch",
   "docs/CURRENT-DEVICE-STATUS-20261115.md",
   "docs/USB2-20261115.md",
@@ -104,7 +112,7 @@ inputs = [
   "UniXNU-sm7675-common, the patched XNU 12377.121.6 sources, and the matching Apple RELEASE reference.",
 ]
 configuration = [
-  "board.toml uses schema version 2 and uke_macos27_defconfig.",
+  "The two schema version 2 boards select uke_ipados27_defconfig and uke_macos27_defconfig respectively.",
   "The board selects the component set and replaces kernel.archives for the 24A446 ABI. Patch order is arch, SoC, OS, then device. feeds.toml pins the shipped GPU, display, CPU, Wi-Fi, USB, storage and prelink sources.",
 ]
 procedure = [
@@ -119,6 +127,7 @@ findings = [
 ]
 completion = ["Boot artifacts contain the expected board ADT, runtime archives and prelink bindings."]
 limits = [
+  "2026-12-28: host prelink passed with the 16 KiB Mac RELEASE/LTO reference. 50 missing and 37 stubbed sites remain. Hardware inventory only: Android A, 32/32 GPT entries used on LUN 0. No device writes or iPadOS boot. See docs/allinone/DUAL-BOOT.md.",
   "The formal build depends on the matching IPSW, OEM boot assets and owner-signed root inputs.",
 ]
 next_action = [

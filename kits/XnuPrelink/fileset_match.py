@@ -825,7 +825,15 @@ class Matcher:
         for site, pointer in self.original.fixups.items():
             if pointer[1:3] == (1, 0) and self.original.in_mapped(site):
                 uses[pointer[0]].add(site)
-        claimed = {native for native, _ in known.values()}
+        # A reference name alone cannot identify virtual methods. Allow the
+        # normal layout proof to independently confirm that exact address pair.
+        claimed = set()
+        references = defaultdict(set)
+        for base, (target, how) in known.items():
+            if how == 'reference-data':
+                references[target].add(base)
+            else:
+                claimed.add(target)
         added = 0
         for native, names in self.native.symbol_names.items():
             if native in claimed or not any(name.startswith('__ZTV') for name in names):
@@ -844,7 +852,9 @@ class Matcher:
                     break
             qualified = []
             for orig in candidates or ():
-                if orig in known or not self.original.in_mapped(orig):
+                if not self.original.in_mapped(orig):
+                    continue
+                if orig in known and known[orig] != (native, 'reference-data'):
                     continue
                 try:
                     if self.original.image.read(orig, 16) != bytes(16):
@@ -867,7 +877,7 @@ class Matcher:
                 if any(disagrees(a, b) for a, b in zip(left, right)):
                     continue
                 qualified.append(orig)
-            if len(qualified) == 1:
+            if len(qualified) == 1 and (native not in references or references[native] == set(qualified)):
                 known[qualified[0]] = (native, 'vtable-layout')
                 added += 1
         return added

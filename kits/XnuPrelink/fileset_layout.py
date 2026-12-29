@@ -377,7 +377,7 @@ def relocate_original_stubs(data, layout):
         if bti != 0xd503245f or branch & 0xfc000000 != 0x14000000:
             continue
         if stub + 4 + signed(branch & 0x3ffffff, 26) * 4 != target:
-            continue
+            raise ValueError(f'Original branch disagrees with declared target: {name} -> {target:#x}')
         owners = [owner for begin, end, owner in layout.retained_code if begin <= target < end]
         if len(owners) != 1:
             raise ValueError(f'Original target is not retained executable code: {name} -> {target:#x}; '

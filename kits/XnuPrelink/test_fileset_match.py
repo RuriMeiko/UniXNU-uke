@@ -46,6 +46,30 @@ class VtableMatchingTests(unittest.TestCase):
         self.assertEqual(matcher.pair_vtables(known), 1)
         self.assertEqual(known, {0x1000: (0x2000, 'vtable-layout')})
 
+    def test_reference_table_needs_independent_layout_confirmation(self):
+        for extra, diversity, expected in (((), 7, 1), ((0x1100,), 7, 0), ((), 8, 0)):
+            with self.subTest(extra=extra, diversity=diversity):
+                matcher = Matcher(side(0x1000, [0x9000, 0x9010, 0x9020], [5, 6, 7], extra=extra),
+                                  side(0x2000, [0xa000, 0xa010, 0xa020], [5, 6, diversity]))
+                known = {0x1000: (0x2000, 'reference-data')}
+                matcher.bind(0x9000, 0xa000, 'shape')
+                self.assertEqual(matcher.pair_vtables(known), 0)
+                matcher.bind(0x9010, 0xa010, 'shape')
+                self.assertEqual(matcher.pair_vtables(known), expected)
+                self.assertEqual(matcher.anchor_vtables(known), expected)
+                self.assertEqual(0x9020 in matcher.pairs, bool(expected))
+                self.assertEqual(matcher.pair_vtables(known), 0)
+
+    def test_layout_does_not_move_an_existing_reference(self):
+        matcher = Matcher(side(0x1000, [0x9000, 0x9010], [5, 6]),
+                          side(0x2000, [0xa000, 0xa010], [5, 6]))
+        matcher.bind(0x9000, 0xa000, 'shape')
+        matcher.bind(0x9010, 0xa010, 'shape')
+        for claim in ({0x1100: (0x2000, 'reference-data')}, {0x1000: (0x2100, 'reference-data')}):
+            known = dict(claim)
+            self.assertEqual(matcher.pair_vtables(known), 0)
+            self.assertEqual(known, claim)
+
     def test_shared_inherited_methods_do_not_choose_between_identical_tables(self):
         matcher = Matcher(side(0x1000, [0x9000, 0x9010], [5, 6], extra=(0x1100,)),
                           side(0x2000, [0xa000, 0xa010], [5, 6]))

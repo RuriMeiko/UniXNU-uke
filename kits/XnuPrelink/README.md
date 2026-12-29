@@ -56,7 +56,11 @@ Both emission entry points reject maps produced by outdated matching code.
 kernel, such as a RELEASE build with LTO. Unique code matches may supply an
 unambiguous symbol name in the actual native kernel. Reference addresses are
 never emitted; compiler-generated names and graph-only guesses do not transfer.
-The map records the comparison image hash. The standalone matcher calls this
+The map records the comparison image hash.
+A reference data name does not establish a vtable identity on its own.
+An existing reference pair can be confirmed by the same unique layout,
+distinct method anchors and complete PAC slot checks used for an unnamed
+table. A conflicting address or ambiguous layout blocks confirmation. The standalone matcher calls this
 option `--reference-kernel FILE`.
 
 Missing mappings stop output and are listed in the JSON report beside the
