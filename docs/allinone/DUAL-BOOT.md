@@ -1,9 +1,40 @@
 # Dual-boot iPadOS + Android/HyperOS — UKE All-in-One
 
+> Máy Pad 7 Global đang thử theo [kế hoạch kiểm thử và phục hồi](PAD7-TEST-PLAN.md). GPT đã dùng 32/32 mục. Chưa chạy apply hoặc flash.
+
 Mục tiêu: cài iPadOS 27 lên Pad 7 mà **không mất Android/HyperOS**, luôn quay lại Android được
 khi iPadOS boot hỏng. Chỉ xoá Android sau khi mọi bài test iPadOS đều đạt.
 
-## 1. Bố cục
+### Kết quả kiểm tra ngày 28/12/2026
+
+Máy Global 256 GB, HyperOS OS3.0.305.0.WOZMIXM, bootloader mở, Android ở A.
+**Dừng trước bước apply và flash.** GPT LUN 0 dùng đủ 32/32 mục, `userdata` ở mục 32,
+chưa có `unixnu`. Công cụ hiện tại báo `no free GPT entry`. Cả hai vùng dành trước
+cho bảng có 12 KiB trống sau 32 mục. Mô phỏng trong RAM với 128 mục giữ nguyên vị trí
+của 32 phân vùng trước khi lập kế hoạch chia 64 GiB, cho LBA khớp bảng dưới.
+Chưa kiểm chứng khả năng tương thích của bootloader với bảng mở rộng hay khả năng
+thu nhỏ F2FS mã hóa. Không áp dụng mô hình này lên thiết bị.
+
+Đã sao lưu cấu hình và 30 phân vùng, kiểm tra hai bản GPT trên cả 6 LUN. Chưa có
+bản sao ngoại tuyến đồng bộ của `userdata` và `metadata`. Không có thử nghiệm boot.
+
+Bản kernel thử 16 KiB dùng bản tham chiếu RELEASE/LTO của Mac. Trên Linux, chạy từ
+`repos/UniXNU` với các đầu vào hiện có trong máy này:
+
+```sh
+UNIXNU_TOOLCHAIN=/opt/unixnu-linux PYTHONPATH="$PWD/scripts" python3 out/uke-check-16k/mac-lto/prelink.py
+```
+
+Thư mục này nằm ngoài Git. Bản tham chiếu được build với SDK iOS 26.5 trên Mac,
+`XNU_ARM64_16K_PAGES=1 UNIXNU_IOS_VERSION=27.0` và `build-fileset-release-reference.py --tree . --lto`.
+Trên Mac Python 3.9 dùng `hashlib.sha256(stream.read())` trong bản sao script để tính SHA-256.
+Bản thử nằm ở `out/uke-check-16k/mac-lto/kernel/kernel.macho`, SHA-256
+`1710aacc7a6aad814f8b6b73dfccbba6ea9d4dbb11015dde168132fe4020cdb3`.
+Đã qua kiểm tra hồi quy, còn 50 vị trí thiếu ánh xạ và 37 vị trí dùng hàm tạm.
+`loadable=false`, `runtime_qualified=false`. Đầu ra mặc định vẫn là kernel native chưa prelink.
+Không dùng các bản này để flash.
+
+## 1. Bố cục dự kiến
 
 | Thành phần | Vị trí | Ghi chú |
 |---|---|---|
@@ -42,7 +73,7 @@ Lúc boot, kernel đọc thẳng GPT nên chỉ cần tên `unixnu`; `drivers/Sh
 `NativeAdrenoShaderCacheWorker`). Fallback khẩn cấp nếu V2 lỗi: đổi lại `sheng-gpu-metal=1` để
 dùng AdrenoMetal cũ.
 
-Kernel iPadOS đã build lại cho dual-boot (`unixnu` ưu tiên, `userdata` fallback):
+Bản lưu sau là kernel 4 KiB cũ, không dùng để thử cấu hình 16 KiB hiện tại (`unixnu` ưu tiên, `userdata` fallback):
 `repos/UniXNU/out/uke-pad7-20261228-dualboot/kernel.macho` — 100,466,688 B, SHA-256
 `4f44b15f6e057100739280329fee89027d1811c03c89d643628c90cf7141b623` (kèm `gpu-ipad/`, `iauth/`).
 
@@ -83,11 +114,11 @@ scripts/dual-boot.sh apply --size-gib 64     # gõ đúng câu xác nhận in ra
 # GPT readback xong, restart TWRP để refresh partition table + mapping:
 adb reboot recovery
 # giải mã /data trong TWRP lần nữa, rồi:
-scripts/dual-boot.sh verify --plan build/dual-boot/applied/plan.json
+scripts/dual-boot.sh verify --plan build/dual-boot/apply/plan.json
 adb reboot system                            # thử boot Android trước khi flash iPadOS
 ```
 
-Nếu `apply` lỗi giữa chừng: giữ nguyên `build/dual-boot/applied/`, đọc `apply.log` và bảng
+Nếu `apply` lỗi giữa chừng: giữ nguyên `build/dual-boot/apply/`, đọc `apply.log` và bảng
 [Interrupted operations](../../../UniXNU/docs/porting/dual-system-partition.md#interrupted-operations).
 
 ## 5. Flash iPadOS vào slot B + `unixnu`
@@ -106,7 +137,10 @@ scripts/dual-boot.sh flash --images build/dual-boot/images --reboot
 4. `fastboot set_active b`
 
 Nó **không** ghi `boot_a`, `vendor_boot_a`, `userdata` hay `metadata`. Trước khi ghi, script kiểm
-tra product `uke`, kích thước từng partition và magic `SHNGROOT`.
+tra product, bootloader đã mở, slot A đang active và đã boot thành công,
+kích thước từng partition và magic `SHNGROOT`. Xác minh A thực sự là Android từ trước khi
+vào fastboot và kiểm tra bản sao theo §2. Nếu Android dùng B, dừng quy trình này.
+Sau khi chọn B, script đọc lại slot trước khi reboot.
 
 ## 6. Test iPadOS và đường lui
 

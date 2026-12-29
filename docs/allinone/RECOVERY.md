@@ -58,20 +58,22 @@ adb shell 'sgdisk --backup=/tmp/uke-gpt.bin /dev/block/sda && sgdisk -v /dev/blo
 adb pull /tmp/uke-gpt.bin ~/uke-backup/pre/uke-gpt.bin
 ```
 
-Nếu không có `sgdisk`, dump raw primary + secondary GPT (kiểm tra `blockdev --getsz /dev/block/sda`
-trước):
+Trong Android gốc, chạy `python3 scripts/uke-backup.py` để xem model, slot và trạng thái
+khóa theo Android. Đối chiếu với fastboot trước khi thao tác. Để sao lưu cấu hình, dùng
+TWRP tương thích có ADB root. Chạy từ thư mục UniXNU-uke, lưu ngoài repo trên ổ riêng tư.
 
 ```sh
-# LBA 0..33 (protective MBR + primary GPT)
-adb shell 'dd if=/dev/block/sda bs=512 count=34 of=/tmp/uke-gpt-primary.bin'
-adb pull /tmp/uke-gpt-primary.bin ~/uke-backup/pre/uke-gpt-primary.bin
-
-# 33 sector cuối (secondary GPT); thay TOTAL bằng output blockdev --getsz ở trên
-TOTAL=...
-START=$((TOTAL - 33))
-adb shell "dd if=/dev/block/sda bs=512 skip=$START count=33 of=/tmp/uke-gpt-secondary.bin"
-adb pull /tmp/uke-gpt-secondary.bin ~/uke-backup/pre/uke-gpt-secondary.bin
+dest="$HOME/uke-backup/$(date +%Y%m%d-%H%M%S)"
+python3 scripts/uke-backup.py --twrp-backup "$dest" &&
+  (cd "$dest" && test ! -e INCOMPLETE && sha256sum -c SHA256SUMS)
 ```
+
+Công cụ đọc kích thước sector thực, kiểm tra CRC và cả hai bảng GPT của LUN chứa
+`userdata`, lưu `persist`, hai cặp boot/vendor_boot và một số phân vùng tùy máy.
+Đối chiếu `inventory.json` với thiết bị. Chỉ dùng bản sao hoàn tất, không chia sẻ thư mục
+này. Bản sao không chứa `userdata` hay `metadata` và không đảm bảo khôi phục khóa DRM
+gắn với phần cứng. Không ghi bản dump sang máy khác. Hai file GPT raw không dùng với
+`sgdisk --restore`. Lệnh sau chỉ áp dụng cho bản sao tạo bằng `sgdisk --backup`.
 
 Không restore GPT nếu không cần; nếu buộc phải restore, chỉ làm khi đúng `uke`, đúng LUN
 (`/dev/block/sda`) và đã kiểm tra file backup:

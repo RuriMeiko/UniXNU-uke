@@ -1,5 +1,7 @@
 # UKE All-in-One (RuriMeiko) — Kế hoạch hợp nhất iPadOS + macOS + iDroid + iAuth
 
+> Máy Pad 7 Global đang thử theo [kế hoạch kiểm thử và phục hồi](PAD7-TEST-PLAN.md). GPT đã dùng 32/32 mục. Chưa chạy apply hoặc flash.
+
 > Thiết bị mục tiêu: **Xiaomi Pad 7 / POCO Pad X1** (`uke`, Qualcomm SM7675 "Cliffs",
 > Adreno 732 `0x43030b00`, 8 GB / 12 GB RAM, 256 GB UFS, panel 3200×2136, bàn phím cover,
 > Focus Pen Pro).
