@@ -53,8 +53,8 @@ fb() {
 
 fb_getvar() {
   local name="$1" output value
-  output="$(fb getvar "$name" 2>&1 || true)"
-  value="$(printf '%s\n' "$output" | sed -n "s/^$name: //p" | head -n1 | tr -d '\r')"
+  output="$(fb getvar "$name" 2>&1)" || die "fastboot getvar $name failed"
+  value="$(printf '%s\n' "$output" | sed -n "s/^$name: //p" | tr -d '\r')"
   printf '%s' "$value"
 }
 
@@ -184,12 +184,16 @@ cmd_flash() {
   local file
   for file in "$boot" "$vendor" "$root"; do
     [ -f "$file" ] || die "missing image $file"
+    [ -s "$file" ] || die "empty image $file"
   done
   head -c8 "$root" | grep -q '^SHNGROOT$' || die "$root is not an SHNGROOT root image"
   require_fastboot_device
   local product
   product="$(fb_getvar product)"
   [ "$product" = uke ] || [ "$product" = ukee ] || die "unexpected fastboot product '$product' (expected uke)"
+  [ "$(fb_getvar unlocked)" = yes ] || die "bootloader unlock not confirmed"
+  [ "$(fb_getvar current-slot)" = a ] || die "Android slot a must be active before writing slot b"
+  [ "$(fb_getvar slot-successful:a)" = yes ] || die "slot a has no confirmed successful boot"
   local partition size value
   for partition in boot_b vendor_boot_b unixnu; do
     size="$(fb_getvar "partition-size:$partition")"
@@ -217,7 +221,8 @@ cmd_flash() {
   fb flash vendor_boot_b "$vendor"
   fb flash unixnu "$root"
   fb set_active b
-  echo "current-slot: $(fb_getvar current-slot)"
+  [ "$(fb_getvar current-slot)" = b ] || die "slot b activation unconfirmed; check slots before rebooting"
+  echo "current-slot: b"
   echo "Rollback to Android: scripts/dual-boot.sh boot a  (fastboot set_active a; fastboot reboot)"
   if [ "$reboot" = 1 ]; then fb reboot; fi
 }
