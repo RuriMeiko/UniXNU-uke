@@ -1,4 +1,24 @@
-# Bàn giao Xiaomi Pad 7 Global · 31/12/2026 16:55 · `daily59` đang chạy trên slot B (Bluetooth WCN6750 gốc `State: On` + Auto-Fastboot Guard chống boot-loop + System Report Adreno 732 Metal 3 + ALS Auto-Brightness & True Tone + dọn sạch script nền & chớp đen đăng nhập)
+# Bàn giao Xiaomi Pad 7 Global · 31/12/2026 17:35 · `daily60` đang chạy trên slot B (Tối ưu cực hạn silicon SM7675 giữ nguyên 100% macOS/TAL + Wake Boost 700ms cả CPU 3 cụm & GPU + A520 chống nghẽn XPC + GPU idle 500 MHz + UFS 4.0 8-queue/90µs + `uke-screend` 0-sudo + Bluetooth WCN6750 `State: On`)
+
+## 31/12/2026 17:35 — `daily60` (ĐÃ KIỂM CHỨNG COLD BOOT & WAKE TRÊN MÁY THẬT & PUSH SẠCH): Tối ưu cực hạn SM7675 (giữ nguyên TAL & 100% tính năng macOS)
+
+- **Commit đã push lên GitHub:**
+  - `RuriMeiko/UniXNU-uke-macOS` (`ruri/pad7-dual`): **`446ba6f`** (`pad7: daily60 SM7675 silicon extreme opt`, trên nền `daily59` `83bc779`, `git status` sạch).
+  - `RuriMeiko/UniXNU-uke` (`ruri/allinone`): tài liệu này (`docs/allinone/HANDOFF-PAD7.md`).
+- **Ảnh đang chạy (`vendor_boot_b`):** `/work/uke-macos/images/vendor_boot-macos-daily60.img` (`100,663,296 B`, SHA-256 `9c0a1cd936a20ae02009a2f4963e2956ef6fd0d17c00cc994933ce8fa5d52f78`, ramdisk `83,886,080 B`, `awdl=0`, `bluetooth=1`, `vsync=144`, `keyboard=1`, `acm=3 sep=3`, không chạm slot A / `userdata`). Kernel `kernel.macho` SHA-256 `aae9c2faec80cebc9e51f199ba56886d7165d35f2ab5eecbba8411986ea08da3`. Đường lui: `daily59`, `daily58`, `daily46`.
+- **6 tối ưu cực hạn tầng silicon SM7675 (giữ nguyên TAL, Liquid Glass, hình nền động 4K, Bluetooth, Wi-Fi, 144 Hz, HW Video, Focus Pen):**
+  1. **Instant Mac-like Wake Boost (`UkeSleep.cpp`, `AppleARMBacklight.cpp`, `CpuFreqProbe.cpp`, `GpuPowerProbe.cpp`):** xuất `uke_cpufreq_wake_boost(700)` & `uke_gpu_wake_boost(700)`, kích cả 3 cụm CPU (`1.90/2.61/2.80 GHz` + `L3 1.59 GHz`) lẫn GPU (`950 MHz`) ngay khi nhấn nút nguồn/mở nắp trước khi `WindowServer` vẽ khung đầu tiên.
+  2. **Triệt nghẽn đảo ngược ưu tiên 3× A520 (`CpuFreqProbe.cpp`):** nâng `d0` (A520) lên `75%–100%` (`1.5–1.9 GHz`) khi cụm A720/X4 chịu tải nặng (`>=450/700`), hết tắc helper `launchd`/`XPC`/`cfprefsd` lúc TAL mở nhiều app cùng lúc.
+  3. **Sửa GPU Adreno 732 ghim `950 MHz` khi rảnh (`GpuPowerProbe.cpp`):** tự hạ sạch về `lvl=3 (500 MHz)` khi tải thực `<4%`, giảm `early_wakes` từ `941 → 23`, giữ trần nhiệt mát để bung app không bị bóp.
+  4. **Mở hết UFS 4.0 MCQ 8 hàng đợi (`NativeUfs.cpp`, `org.unixnu.pad7-silicon-tune.plist`):** `kern.unixnu_ufs_pipe=8`, `kern.unixnu_ufs_chunk_kb=512`, `kern.unixnu_ufs_spin=90` (đã cài lên `/Library/LaunchDaemons/org.unixnu.pad7-silicon-tune.plist`).
+  5. **Bỏ spam khóa console & quét boot-args trên mọi lookup IOKit (`patches/xnu/uke-aes-stub.patch`, `ShengBattery.cpp`):** `fileset-wait` count = **`0`**, `battery-refresh` spam = **`0`**.
+  6. **Đường ngủ/thức sạch `uke-screend` (`tools/screend/uke-screend.c`, đã cài `/usr/local/libexec/uke-screend`):** bỏ hoàn toàn `/usr/bin/sudo` (PAM/`opendirectoryd`) khi khóa màn (tự `setgid`/`setuid`), bỏ gọi SkyLight/TCC khi chưa login, giữ `CGDisplay` ấm 15p pin / 30p sạc (đèn nền `0 mW` tắt cứng, touch `0% CPU`) để bật dậy `<1 ms`.
+- **Kiểm chứng sống ngay sau cold boot `daily60`:**
+  - `t+0.1s` sau wake: GPU `lvl=3 (500) → lvl=9 (950 MHz)`, CPU `d0=1900 / d1=2611 / d2=2803 MHz`, `L3=1593 MHz`.
+  - `t+2s` sau wake: GPU tự hạ sạch về `lvl=3 (500 MHz, 48.7°C)`.
+  - `kern.unixnu_next_boot: clear: cell 04 -> 00 rc=0`, `kern.qbt_boot: 0`, `SPBluetoothDataType: State: On`, `SPDisplaysDataType: Qualcomm Adreno 732 / Metal 3`, `fileset-wait=0`, `battery-refresh=0`, 7/7 host tests PASS.
+
+---
 
 ## 31/12/2026 16:55 — `daily59` (ĐÃ KIỂM CHỨNG COLD BOOT TRÊN MÁY THẬT & PUSH SẠCH LÊN GITHUB): Bluetooth WCN6750 gốc + Auto-Fastboot Guard + Graphics/Displays + ALS + Focus Pen `M80p`
 
