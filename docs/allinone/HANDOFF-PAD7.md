@@ -1,4 +1,25 @@
-# Bàn giao Xiaomi Pad 7 Global · 31/12/2026 11:46 · `daily45` đang chạy trên slot B (Bàn phím ảo Kernel HID Feature Report 7 vượt Secure Input Admin + Sửa triệt để lỗi ghim xung GPU 950 MHz / CPU 2.8 GHz khi rảnh + XNU LTO/no-UBSAN/SSBS2 + Mesa `-O3`/SM7675-ISA)
+# Bàn giao Xiaomi Pad 7 Global · 31/12/2026 13:40 · `daily46` đang chạy trên slot B (XNU RELEASE-parity bỏ sạch MACH_ASSERT/PROC_REF_DEBUG/SCHED_HYGIENE_DEBUG/libpthread-DEBUG + Wi-Fi 387/552/563 = 0 lỗi + Xiaomi Focus Pen thường `M80p` 8192 mức lực + HyperOS Dynamic Island `Pad7Island.app` + giữ `keyboard=1`)
+
+## 31/12/2026 13:40 — `daily46` (ĐÃ KIỂM CHỨNG TRÊN MÁY THẬT & PUSH SẠCH LÊN GITHUB): XNU RELEASE-Parity + Focus Pen `M80p` + HyperOS Dynamic Island (`Pad7Island`)
+
+- **Ảnh đang chạy (`vendor_boot_b`):** `/work/uke-macos/images/vendor_boot-macos-daily46.img` (`100,663,296 B`, SHA-256 `e66790e004f78769506e2e1ef6b21bdc48eef1fa63556cbc074b54ff6891cc35`, `boot-args <1000 B`, `awdl=0`, `vsync=144`, `keyboard=1`, `acm=3 sep=3`, `no unixnu partition`, không `data-reset`). Kernel `kernel.macho` (`136 MB`, giảm 8 MB debug overhead, SHA-256 `3c889f37d2882a3223fb767ac03a17e524e83a9f47e3901a820d23348026d833`). Đường lui: `daily45`, `daily43`, `daily40`.
+- **1. Tối ưu XNU RELEASE-parity & triệt điểm nghẽn nền (`worktrees/macos-orig` `1eb5048`, `core` `1a34da9`):**
+  - `patches/xnu-12377/macos-perf-strip-dev-overhead.patch`: gỡ `mach_assert`, `proc_ref_debug`, `config_vnguard`, `sched_hygiene_debug`, `config_debug_syscall_rejection` khỏi `MASTER.arm64.bcm2837`; sửa `osfmk/ipc/ipc_port.h:203` (`#if MACH_ASSERT`, thu `struct ipc_port` 160 B → 144 B, bỏ `btref_get` mọi Mach port); thêm `STATIC_IF_KEY_DEFINE_FALSE(mach_assert)` trong `osfmk/kern/debug.c` (NOP 0-chi-phí).
+  - `core/scripts/build-libpthread-kernel.py` (đã cập nhật `tools/pad7/patches/core-pad7.patch`): đổi `-DMACH_ASSERT=1 -DDEBUG=1` → `-DMACH_ASSERT=0 -DDEBUG=0`.
+  - `package/ShengEthernet.cpp` & `package/WifiNet.cpp`: port fix `<=4B GET len` + IOCTL `387/552/560/563` → **0 lỗi Wi-Fi IOCTL trong `dmesg`**, `configd` = **`0.0% CPU`**, `audiomxd` = **`0.0% CPU`**.
+  - `patches/xnu/uke-heartbeat.patch`, `package/GpuPowerProbe.cpp`, `package/CpuFreqProbe.cpp`: giảm spam log 2s → 15s/30s, chặn `panelOff` `rec_chg` đảo xung; lưu bền vững `vm.shared_region_unnest_logging=0` và tắt IPv4 DHCP trên `en1` (giữ IPv6 USB NCM) trong `tools/pad7/tune/`.
+  - Giữ nguyên `keyboard=1` trong `board.toml` cho bao phím nam châm Pogo (`nanosic,803`).
+- **2. Xiaomi Focus Pen thường (`M80p`, 8192 mức lực) & Pro (`P81c`, 16384 mức lực):**
+  - **Kernel:** port PMIC GLINK 9 trường sạc bút không dây (`0x64, 0x48, 0x63, 0x6a, 0x61, 0x62, 0x6b, 0x5f, 0x60`) trong `ShengBattmgr.{h,c}` & `ShengBattery.cpp` → xuất sống `UkePenPower` + `UkePenPowerState` trên IORegistry (`Docked`, `Charging`, `Percent`, `PlacementError`, `TxState`, `TxVoltage`, `TxCurrent`, `Reverse`, `Address`).
+  - **Touch/Stylus SPI + macOS HID Pen (`kDevStylus` kiểu OPPO Pad Mini):** `NvtProtocol.{h,c}` (`nvt_set_pen_scan(c, mode)` hỗ trợ `1=M80p`, `2=M81`, `3=P81c`), `NvtTouchCore.{h,c}` (chống tì tay khi bút lại gần), `TouchProbe.cpp` + `UkePenFrameSysctl.c` (`kern.uke_pen_mode` đổi chế độ nóng không cần reboot, `kern.uke_pen_frame`, `kern.uke_pen_hover`), và `NativeHidInput.cpp` + `HidInputProbe.cpp` tạo thiết bị HID Pen chuẩn macOS **`Xiaomi Focus Pen Digitizer` (`05ac:0267`, Report ID 8, `UsagePage 0x0d, Usage 0x02/0x20`, `Built-In`, `DisplayIntegrated`, `displayUUID`)** — đã kiểm chứng sống Apple DriverKit `AppleUserHIDEventDriver` tự match (`SupportedHIDEventMask=2048`, đầy đủ Tip/Barrel/InRange/X/Y/16383 Pressure/±60° Tilt).
+  - **Userspace (`tools/pad7/pen/`):** `pad7-pen-hover` (`/usr/local/libexec/pad7-pen-hover` + `/usr/local/share/pad7/calibration-uke.ini`, LaunchDaemon `org.unixnu.pad7-pen-hover`) tích hợp lõi Apache-2.0 `piano-pen-core` (`vendor=1` M80p 8192 mức lực & `vendor=3` P81c 16384 mức lực), có listener BLE Report5 (`0022:4d80` / `0022:5081`) + fallback chạm bảng khi chưa ghép BLE, chạy nền chỉ **`0.2% CPU`**.
+- **3. HyperOS-style Liquid Glass Dynamic Island (`tools/pad7/island/`, `Pad7Island.app`):**
+  - App AppKit/CoreAnimation thuần native (`126 KB` arm64, `/Applications/Pad7Island.app`, LaunchAgent `org.unixnu.pad7-island`), **100% event-driven (`0.0% CPU` & 0 GPU frame khi ẩn)**.
+  - Viên thuốc kính đen obsidian + hiệu ứng lò xo 144 Hz + bút Xiaomi Focus Pen vẽ vector + vòng pin % + tự đóng gói cảnh báo: hít bút vào sạc không dây / đầy pin / tháo bút / lệch vị trí bút (`IONotificationPort` trên `ShengBattery`), cắm/rút sạc nhanh, gắn/tháo bao phím nam châm (`IOHIDManager`), bật/tắt Tiết kiệm pin, và CLI test `--notify pen-charge|pen-detach|pen-error|charger|keyboard|lpm`.
+- **4. Kiểm chứng sống sau boot `daily46`:**
+  - `configd=0.0%`, `audiomxd=0.0%`, `uke-screend=0.0%`, `Pad7Island=0.0%`, `pad7-pen-hover=0.2%`, nhiệt pin `39.0°C`, `dmesg` lỗi Wi-Fi IOCTL `387/552/563` = `0`, `kern.uke_pen_mode=1`, `UkePenPower` đọc sống từ PMIC GLINK.
+
+---
 
 ## 31/12/2026 12:00 — `daily45` (ĐÃ PUSH SẠCH LÊN GITHUB ĐỂ LÀM REMOTE): Bàn phím ảo Kernel HID (`NativeHidInput` Feature Report 7) + Fix nóng 55°C khi rảnh (`GpuPowerProbe` & `CpuFreqProbe`)
 
