@@ -1,4 +1,27 @@
-# Bàn giao Xiaomi Pad 7 Global · 31/12/2026 17:35 · `daily60` đang chạy trên slot B (Tối ưu cực hạn silicon SM7675 giữ nguyên 100% macOS/TAL + Wake Boost 700ms cả CPU 3 cụm & GPU + A520 chống nghẽn XPC + GPU idle 500 MHz + UFS 4.0 8-queue/90µs + `uke-screend` 0-sudo + Bluetooth WCN6750 `State: On`)
+# Bàn giao Xiaomi Pad 7 Global · 31/12/2026 23:45 · `daily60` + hotfix `uke-screend` (1-press wake) + `Pad7PenRadio.app` (BT TCC) + Upstream sync (`AppleAuthStore` PR #12 + Wi-Fi 11ax) + PR #8 & #9 lên `TongHuaQWQ/UniXNU-uke-macOS`
+
+## 31/12/2026 23:45 — Hotfix `uke-screend` (bấm nguồn 1 lần ở màn khóa) + `Pad7PenRadio.app` (Focus Pen `M80p` BT TCC) + Upstream Sync + 2 PR ngược lên `TongHuaQWQ/UniXNU-uke-macOS`
+
+- **Commit đã push lên GitHub:**
+  - `RuriMeiko/UniXNU-uke-macOS` (`ruri/pad7-dual`): **`e59901b`** (gồm `55da95d`, `65e6f2f`, `50764e6`, `1e6e16a`, `3d75b53`, `2404163`, `e59901b`).
+  - `RuriMeiko/UniXNU-uke` (`ruri/allinone`): tài liệu này (`docs/allinone/HANDOFF-PAD7.md`).
+- **1. Sửa dứt điểm lỗi bấm nút nguồn 2 lần ở màn hình khóa (`tools/screend/uke-screend.c`, đã cài sống `/usr/local/libexec/uke-screend`):**
+  - **Nguyên nhân gốc:** ở `daily60`, `displayAsleep()` trả `0` khi `!consoleLoggedIn()` (`/dev/console` chuyển về `uid=0` lúc ở màn hình khóa `OPDUnlock` / `loginwindow`). Khi `powerd` tự ngủ màn khóa, `uke-screend` không đồng bộ `kern.unixnu_screen_off=1`, khiến lần bấm nguồn đầu tiên bị hiểu nhầm thành tắt màn (`0 -> 1`).
+  - **Bản vá:** thay bằng `windowServerReady()` (chỉ né SkyLight lúc mới boot chưa có `WindowServer` + `loginwindow`, sau đó giữ đọc đúng `CGDisplayIsAsleep()` cả khi ở màn hình khóa `uid=0`). Đã build trên GitHub Actions `macos-15-intel` (`53001210498`, `29s`) và cài sống + restart `org.unixnu.uke-screend`.
+- **2. Bọc `Pad7PenRadio.app` qua TCC Bluetooth (`tools/pad7/pen/{Info.plist,pad7-pen-radio.mm,org.unixnu.pad7-pen-radio.plist,build.sh}`):**
+  - Đóng gói thành `/Applications/Pad7PenRadio.app` (`LSUIElement=true`, `NSBluetoothAlwaysUsageDescription`, `NSApplicationActivationPolicyAccessory`, chỉ set `CBManagerIsPrivilegedDaemonKey` khi `geteuid()==0`) chạy dưới Aqua LaunchAgent `/Library/LaunchAgents/org.unixnu.pad7-pen-radio.plist` (`gui/501`), gỡ bỏ LaunchDaemon root cũ.
+  - **Kiểm chứng sống:** tiến trình `Pad7PenRadio` (uid 501) đã khởi chạy sạch không còn báo `central state=3 (Unauthorized)` — chỉ cần bấm **Allow** 1 lần trên hộp thoại Bluetooth của macOS là hoàn tất bắt tay BLE `FE10/FE11/FE12` cho Focus Pen `M80p`.
+- **3. Workflow CI `build-pad7-tools.yml` (`.github/workflows/build-pad7-tools.yml`):**
+  - Build `uke-screend`, `Pad7PenRadio.app` và `pad7-pen-hover` (target `-arch arm64`, deployment `14.0`) trên runner miễn phí `macos-15-intel` trong **~29 giây** (không cần đợi Mac Studio).
+- **4. Kéo tối ưu từ upstream `TongHuaQWQ/UniXNU-uke-macOS` về `ruri/pad7-dual`:**
+  - `1e6e16a`: `AppleAuthStore` PR #12 (`build-apple-auth-store.yml` + `apple-auth-store-inject.patch`, GSA headers `-20970`, `SecPKCS12Import`, 9 daemon XNU).
+  - `3d75b53`: Wi-Fi 6 (`802.11ax`) link state từ upstream PR #4 vào `package/WifiNet.cpp` & `drivers/Ath12kWifi/` (giữ nguyên toàn bộ fix IOCTL `387/552/560/563` và kênh 5 GHz DFS).
+- **5. Đã mở 2 PR đóng góp ngược lên `TongHuaQWQ/UniXNU-uke-macOS` (`main`, kèm ảnh chụp kiểm chứng sống):**
+  - **PR #8 (WCN6750 Bluetooth):** `https://github.com/TongHuaQWQ/UniXNU-uke-macOS/pull/8` (`RuriMeiko:pr/wcn6750-bluetooth-smmu`).
+  - **PR #9 (Qualcomm Iris VPU33 HW Video Decode):** `https://github.com/TongHuaQWQ/UniXNU-uke-macOS/pull/9` (`RuriMeiko:pr/iris-vpu33-hw-video`).
+- **6. Kết nối USB local (`ruri-meiko-G5-GD`):** đã tạo profile NetworkManager `pad7-usb` (`ipv4.method disabled`, `ipv6.method link-local`) cho `enxacde48001122` và thêm `~/.ssh/id_ed25519.pub` vào Pad 7 → SSH trực tiếp `ruri@fe80::10b3:7383:f2d4:2d81%enxacde48001122`.
+
+---
 
 ## 31/12/2026 17:35 — `daily60` (ĐÃ KIỂM CHỨNG COLD BOOT & WAKE TRÊN MÁY THẬT & PUSH SẠCH): Tối ưu cực hạn SM7675 (giữ nguyên TAL & 100% tính năng macOS)
 
