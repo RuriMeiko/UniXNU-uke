@@ -3,8 +3,11 @@
 ## 31/12/2026 23:45 — Hotfix `uke-screend` (bấm nguồn 1 lần ở màn khóa) + `Pad7PenRadio.app` (Focus Pen `M80p` BT TCC) + Upstream Sync + 2 PR ngược lên `TongHuaQWQ/UniXNU-uke-macOS`
 
 - **Commit đã push lên GitHub:**
-  - `RuriMeiko/UniXNU-uke-macOS` (`ruri/pad7-dual`): **`e59901b`** (gồm `55da95d`, `65e6f2f`, `50764e6`, `1e6e16a`, `3d75b53`, `2404163`, `e59901b`).
+  - `RuriMeiko/UniXNU-uke-macOS` (`ruri/pad7-dual`): **`9b42fe1`** (gồm `55da95d`, `1e6e16a`, `3d75b53`, `2404163`, `e59901b`, `9b42fe1`).
   - `RuriMeiko/UniXNU-uke` (`ruri/allinone`): tài liệu này (`docs/allinone/HANDOFF-PAD7.md`).
+- **0. Bản vá mới nhất chờ build kernel `daily61` (`9b42fe1`, `package/BluetoothProbe.cpp`):**
+  - Đã kiểm chứng sống: sau khi cấp quyền Bluetooth TCC cho `Pad7PenRadio.app`, daemon lên `central state=5`, quét thấy `Xiaomi Focus Pen (hasFE10=1)`, và `bluetoothd` nối BLE thành công (`Outgoing LE Connection complete status=0`), nhưng `bluetoothd` bị kẹt vĩnh viễn ở `LE_READY_WAIT_FOR_PHY` (chờ `LE 2M PHY Update Complete` không về) nên không giao `didConnectPeripheral`.
+  - Đã vá sạch trong `BluetoothProbe.cpp::nativeRx()` xóa bit `LE 2M PHY` (bit 8) trong phản hồi `HCI_LE_Read_Local_Supported_Features (0x2003)` (opt-in lại qua `bt-le2m=1`). Bản vá này đi cùng `AppleAuthStore` PR #12 (`1e6e16a`) + Wi-Fi 11ax (`3d75b53`) — khi Mac Studio (`100.84.69.124`) online lại, build 1 kernel `daily61` duy nhất và flash `vendor_boot_b` là Focus Pen `M80p` hoàn tất bắt tay `FE10/FE11/FE12` ngay.
 - **1. Sửa dứt điểm lỗi bấm nút nguồn 2 lần ở màn hình khóa (`tools/screend/uke-screend.c`, đã cài sống `/usr/local/libexec/uke-screend`):**
   - **Nguyên nhân gốc:** ở `daily60`, `displayAsleep()` trả `0` khi `!consoleLoggedIn()` (`/dev/console` chuyển về `uid=0` lúc ở màn hình khóa `OPDUnlock` / `loginwindow`). Khi `powerd` tự ngủ màn khóa, `uke-screend` không đồng bộ `kern.unixnu_screen_off=1`, khiến lần bấm nguồn đầu tiên bị hiểu nhầm thành tắt màn (`0 -> 1`).
   - **Bản vá:** thay bằng `windowServerReady()` (chỉ né SkyLight lúc mới boot chưa có `WindowServer` + `loginwindow`, sau đó giữ đọc đúng `CGDisplayIsAsleep()` cả khi ở màn hình khóa `uid=0`). Đã build trên GitHub Actions `macos-15-intel` (`53001210498`, `29s`) và cài sống + restart `org.unixnu.uke-screend`.
