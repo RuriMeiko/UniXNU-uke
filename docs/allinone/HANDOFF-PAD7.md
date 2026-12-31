@@ -2,7 +2,14 @@
 
 ## 31/12/2026 16:55 — `daily59` (ĐÃ KIỂM CHỨNG COLD BOOT TRÊN MÁY THẬT & PUSH SẠCH LÊN GITHUB): Bluetooth WCN6750 gốc + Auto-Fastboot Guard + Graphics/Displays + ALS + Focus Pen `M80p`
 
+- **Commit đã push lên GitHub:**
+  - `RuriMeiko/UniXNU-uke-macOS` (`ruri/pad7-dual`): **`83bc779`** (`pad7: daily59 native WCN6750 Bluetooth, auto-fastboot guard, Graphics/Displays, ALS & Focus Pen BLE`, `git status` sạch).
+  - `RuriMeiko/UniXNU-uke` (`ruri/allinone`): tài liệu này (`docs/allinone/HANDOFF-PAD7.md`).
 - **Ảnh đang chạy (`vendor_boot_b`):** `/work/uke-macos/images/vendor_boot-macos-daily59.img` (`100,663,296 B`, SHA-256 `0de25ea4171ea1a38dbdcf50626ea5e862a9f5178b7f89894b9d292228455d57`, ramdisk `83,886,080 B`, `boot-args <1000 B`, `awdl=0`, **`bluetooth=1`**, `vsync=144`, `keyboard=1`, `acm=3 sep=3`, không chạm slot A Android / `userdata`, không `data-reset`). Kernel `kernel.macho` SHA-256 `80254bc23e63d0c37217308bee39744bf04ad3d08da6735ac8bb06c80657b9e2`. Runtime addon sạch: `/work/uke-macos/out/uke/macos-27.3-uke/uke-macos/runtime/template-addon-clean.bin` (`23` mục, `4,163,752 B`, SHA-256 `11214166978da489258e8ace075a1adaf09509b53dbe03f166a7160c34dce91d`). Trust cache: `owner-trust-bt1.bundle` (7 module). Đường lui: `daily58`, `daily56`, `daily46`.
+- **Công thức build & đóng gói nhanh (tái tạo `daily59`):**
+  - Build kernel trên `mydnc-mac` (~2m30s): `export PATH="$HOME/uke-macos-build/bin:/opt/homebrew/bin:$PATH:/opt/homebrew/opt/llvm/bin"` → `cd ~/uke-macos-build/UniXNU && ./unixnu defconfig uke-macos_defconfig -D ~/uke-macos-build/UniXNU-uke && MAKEFLAGS=-k ./unixnu build kernel -D ~/uke-macos-build/UniXNU-uke`.
+  - Đóng gói payload + `vendor_boot_b` trên Linux (chạy tại `/work/uke-macos/core` với `--out /work/uke-macos/out`, `UNIXNU_DTB=~/uke-backup/uefi-stock/live.fdt`, `UNIXNU_UNIQUE_CHIP_ID` từ `~/.config/uke-pad7/chip-id`, `--gpu-addon .../template-addon-clean.bin`, `--owner-trust-cache .../owner-trust-bt1.bundle`, `--kernel-arg=awdl=0 --kernel-arg=bluetooth=1 --kernel-arg=gpu-metal=2 --kernel-arg=native-ufs-mcq=1`).
+  - Nạp chỉ `vendor_boot_b`: `fastboot flash vendor_boot_b <img.img> && fastboot set_active b && fastboot reboot` (tuyệt đối không chạm slot A / `userdata`).
 - **1. Bluetooth phần cứng WCN6750 gốc (`State: On`, `bluetooth=1` tự bật khi cold boot):**
   - **Nguyên nhân gốc đã giải quyết dứt điểm:**
     1. `scripts/build-qca-bluetooth.py`: builder duy nhất không bỏ `BITCODE_FLAGS` (`-flto=full`) và thiếu `-mno-implicit-float -mgeneral-regs-only` → `libQcaBluetooth.a` bị phát thành LLVM bitcode (và phát lệnh NEON `q0..q1` trong EL1 `CPACR_EL1.FPEN=0`). Đã strip `BITCODE_FLAGS` (xuất Mach-O `arm64e` gốc khớp `kernel_target.py::native_arguments()`) + ép `-mno-implicit-float -mgeneral-regs-only` (0 lệnh FP/NEON).
