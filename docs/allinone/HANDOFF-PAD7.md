@@ -1,3 +1,309 @@
+# Bàn giao Xiaomi Pad 7 Global · 31/12/2026 11:46 · `daily45` đang chạy trên slot B (Bàn phím ảo Kernel HID Feature Report 7 vượt Secure Input Admin + Sửa triệt để lỗi ghim xung GPU 950 MHz / CPU 2.8 GHz khi rảnh + XNU LTO/no-UBSAN/SSBS2 + Mesa `-O3`/SM7675-ISA)
+
+## 31/12/2026 12:00 — `daily45` (ĐÃ PUSH SẠCH LÊN GITHUB ĐỂ LÀM REMOTE): Bàn phím ảo Kernel HID (`NativeHidInput` Feature Report 7) + Fix nóng 55°C khi rảnh (`GpuPowerProbe` & `CpuFreqProbe`)
+
+### 0. Điểm vào cho máy Remote (Clone & tiếp tục ngay)
+- **Repo chính (board + kernel patches + toàn bộ tools/pad7 + patch mọi repo ngoài):**
+  - `git clone -b ruri/pad7-dual git@github.com:RuriMeiko/UniXNU-uke-macOS.git`
+  - Toàn bộ thay đổi ngoài repo này đã được đóng gói sẵn trong `tools/pad7/patches/` (xem `tools/pad7/patches/README.md`):
+    - `core-pad7.patch` (base `TongHuaQWQ/UniXNU@daafee3`)
+    - `darwinboot-pad7.patch`, `genispi-dma-irq.patch`, `ramblock-zerocopy-4m.patch`
+    - `nativemetal-pad7.patch` (base `UniXNU/NativeMetal@2ff51c4`, gồm 8 commit từ `night/integration` + A732 `tu_autotune` + UBWC-UCHE fix + `com.apple.metalfe`)
+    - `oppo-touchcontrol-pad7.patch` (base `GuangYiDing/OPPO-Pad-Mini-macOS-Release@fa619d5`, gồm `OPDTouchControl` v6 + `OPDUnlock` Liquid Glass đa ngôn ngữ)
+- **Repo tài liệu & handoff:**
+  - `git clone -b ruri/allinone git@github.com:RuriMeiko/UniXNU-uke.git` → đọc `docs/allinone/HANDOFF-PAD7.md`.
+- **Nguyên tắc cứng khi làm tiếp:**
+  - Tuyệt đối **KHÔNG chạm slot A (Android) hay `userdata`** — chỉ ghi `vendor_boot_b` / phân vùng `unixnu`.
+  - Luôn truyền **`awdl=0`** khi `pack.sh` (`awdl=1` gây panic khi boot).
+  - Giữ **Liquid Glass (`reduceTransparency=0`) + Hình nền động 4K + 144 Hz + HW Video (`kern.unixnu_video_on=1`) + `AppleAuthStore` + `ShengAudio` + `OPDUnlock` + `OPDTouchControl`** đang bật.
+  - Không bao giờ commit secrets, mật khẩu, PIN, Wi-Fi PSK hay firmware độc quyền Apple/Qualcomm.
+
+### 1. Trạng thái máy thật `daily45` (đang chạy trên `vendor_boot_b`)
+- **Ảnh đang chạy (`vendor_boot_b`):** `/work/uke-macos/images/vendor_boot-macos-daily45.img` (`100,663,296 B`, SHA-256 `74ef12081a4b9386b9769399f86e578c80c49984e68b22c98d680f61c2d7a762`, `boot-args 995 B`, `awdl=0`, `vsync=144`, `no unixnu partition`, không `data-reset`). Kernel SHA-256 `b407e610f78a29ffa521b2400851ad30b306f33741bb52c34444ccbd61908d08` (`ubsan_minimal=0`). Đường lui: `daily43`, `daily40`, `daily39`, `daily38`.
+- **Fix bàn phím ảo nhập mật khẩu hộp thoại Allow Admin (`worktrees/macos-orig` `3bfdb9a`, `oppo-pad-mini` `1921432`):**
+  - Thêm Feature Report ID 7 (8 byte `[mods, 0, k0..k5]`) vào `drivers/ShengHidInput/NativeHidInput.cpp` (`setReport()` phát thẳng Boot Keyboard Report 1 vào `IOHIDEventDriver` ngay trong kernel, vượt Secure Keyboard Entry của `SecurityAgent` / Allow Admin / Keychain / `sudo`).
+  - Nâng cấp `OPDTouchControl` v6 (`/work/uke-macos/apps/OPDTouchControl-pad7-v6.tgz`, đã cài vào `/Applications/OPDTouchControl.app`) gửi phím ảo trực tiếp qua `IOHIDDeviceSetReport` Feature Report 7 vào `Offline HID input probe` (`05ac:024f`), tự động fallback Quartz nếu chạy trên kernel cũ.
+  - **Kiểm chứng sống:** `test_hid7` gọi `IOHIDDeviceSetReport` 9 byte & 8 byte đều trả `0x00000000` (`kIOReturnSuccess`).
+- **Fix máy để treo nóng 55°C & khựng (`worktrees/macos-orig` `9611aa7`):**
+  - `package/GpuPowerProbe.cpp`: không cho khung vẽ nền nhẹ (`busy=0%`, không chạm màn) kích `displayBound`/`lightActive` ghim Adreno 732 ở `950 MHz (lvl=9)`. Khi chạm màn hoặc tải GPU ≥20% vẫn nhảy thẳng `950 MHz` tức thì (`<4ms`).
+  - `package/CpuFreqProbe.cpp`: chặn khung nền nhẹ kích `framing=true` vĩnh viễn ghim `L3=1593 MHz` / `DDR5X tier 2` / `A720 2.61 GHz` / `X4 2.80 GHz`; nâng ngưỡng `highBusy` lên `700` (giữ boost 100% tức thì khi chạm/mở app).
+  - **Đo sống trên `daily45` sau boot 2 phút (khi rảnh):** GPU hạ từ `950 MHz (lvl=9)` → **`500 MHz (lvl=3)`**, nhiệt hạ `65.0°C → 55.9°C → 50.7°C → 49.1°C` (`therm_caps=0`), CPU hạ `d0=787 / d1=1401 / d2=1459 MHz` (`d2_busy=0`, `mem_tier=1`), CPU nền ≤ `0.5%`, `Swap = 0.00 MiB`, RAM trống `3.35 GiB`.
+- **Chrome Stable `159.0.8154.113`:** đã cài lại bản chính chủ từ kênh Stable của Google; lưu ý Chrome 159 bật Skia Graphite/Dawn mặc định nên cần mở kèm `--disable-skia-graphite --disable-features=SkiaGraphite --use-gl=angle --use-angle=metal` để tránh `GraphiteDawnCache` đốt CPU GPU.
+- **Việc kế tiếp trên máy Remote:**
+  1. Mở khóa Pad 7 và kiểm chứng trực tiếp **gõ mật khẩu Allow Admin bằng phím ảo** (`OPDTouchControl` v6 → kernel HID Report 1) + đo tốc độ mở app hằng ngày (Settings, Safari, Chrome, Calculator, Calendar, Activity Monitor) và nhiệt độ sau 5–10 phút dùng thực tế.
+  2. Nếu Chrome chạy cờ `--disable-skia-graphite` mượt hẳn, đóng gói 1 app launcher gọn (không phá chữ ký `/Applications/Google Chrome.app`) vào `tools/pad7/ux/`.
+  3. Khi người dùng xác nhận mọi thứ đạt, build 1 bộ **Master Clean-Install** duy nhất (`vendor_boot-macos-master.img` + `master-userland.tgz` cài 1 phát gồm `uke-screend`, `pad7-perfd`, `Pad7Control.app`, `OPDTouchControl.app` v6, `OPDUnlockPlugin.bundle`, `AppleAuthStore`, `pad7-tune.sh silicon-daemons install` + `lean-8gb apply --deep` + `mode auto`).
+
+---
+
+## 31/12/2026 01:20 — `daily43` + Chốt commit toàn bộ thay nóng (sẵn sàng build Master Clean-Install)
+
+- **Ảnh đang chạy (`vendor_boot_b`):** `/work/uke-macos/images/vendor_boot-macos-daily43.img` (`SHA-256 fd4310f3419b128f7a9b8eff52e680dae74c1b99db0a3139cd73c144f467e88d`, `boot-args 995 B`, tuyệt đối không chạm slot A Android / `userdata`).
+  - **Kernel `daily42` (`kernel.macho` SHA-256 `ecb6f67d1a910d0ff362c38f0ecf9e4b61caf805a65facd01e90c158cb1cb41d`):** `BUILD_LTO=YES`, tắt sạch `UBSAN_MINIMAL_RUNTIME` + `lock_stats`/`iokitstats`/`iotracking`/`config_iotrace`/`config_memory_microstackshot`/`importance_trace`, bật `EL1 FEAT_SSBS2` (`S3_3_C4_C2_6`), và port 4 bản vá upstream (`macos-gpu-bundles-sandbox-map`, `macos-locationd-state-deadlock`, `macos-materialize-library-apple`, `opd2404-pmap-batch-wimg-flush`). Kết quả đo thực tế: syscall **`0.44 µs`**, `libsystem_kernel.dylib` trong `WindowServer` giảm **`38.6% → 4.4%`** (**8,8×**).
+  - **GPU `daily43` (`NativeAdrenoMetalV2` SHA-256 `520e1da6857458a854e542a152fd6886dc3ac27933b68cf5a5d3e2b3f5482da9`, `CDHash 6af45d6d4463b1e0dc1b629f4fe08ea3e4f0b278`, qua kiểm PAC `513 blr / 58 br / 47 jt`):** sửa lỗi Mesa NIR/IR3 trước đây bị build `-O0` debug → `--buildtype=release -Doptimization=3` + SM7675 ISA (`armv8.5-a+fp16+dotprod+rcpc+lse+flagm`) + ThinLTO + 8 commit tối ưu từ `origin/night/integration` (kể cả `tu_autotune` mở rộng sang Adreno 732 và constant-memory shader specialization). Kết quả đo thực tế: CPU `NativeAdrenoMetalV2` trong `WindowServer` giảm **`15.4% → 6.8%`** (**~3×**).
+- **Bảng chốt Commit toàn bộ thay nóng trên mọi repo (0 thay nóng bị bỏ sót):**
+  - `worktrees/macos-orig` (nhánh `ruri/pad7-dual`, sạch `git status`):
+    - `aad6771` — `daily42` XNU kernel (no-UBSAN, LTO, EL1 `FEAT_SSBS2`, 4 patch upstream).
+    - `b01dba2` — `daily43` `build-nativemetal-v2.py` (Mesa `-O3` + SM7675 ISA + ThinLTO).
+    - `3aab829` & `56eb293` — `uke-screend` sửa kẹt 8.9s/self-wake/double-wake + cửa sổ bật lại tức thì 0.6ms trong 2s; `pad7-perfd` hạ sàn frame `AUTO` (`55ms/55%/75ms`) cho mát máy với hình nền động 4K.
+    - `d8a32ec` — gộp toàn bộ thay nóng live vào bộ cài tái tạo được: `tools/pad7/tune/pad7-tune.sh` (`silicon-daemons install|uninstall|status`, mở rộng `lean-8gb` có thể hoàn tác), `org.unixnu.pad7-silicon-tune.plist` (`kern.unixnu_ufs_spin=35`, giảm 82–94% lần ngủ IRQ UFS 4.0), `org.unixnu.shader-cache-sync.plist` + `pad7-shader-sync.sh` (đồng bộ 2 chiều ~2.900 IR3 shader giữa `/private/var/ngpu` ↔ `/private/var/tmp`), `tools/pad7/boot/wifi-watch.sh` (ngủ 60s khi `en0` đã có IPv4), cập nhật `core-pad7.patch` & `oppo-touchcontrol-pad7.patch`. Đã chạy `tools/pad7/run-opt-tests.sh`: **7/7 PASS**.
+    - `daa097e` — lưu đầy đủ `genispi-dma-irq.patch`, `ramblock-zerocopy-4m.patch`, và công cụ đo `diskbench.c`/`diskdog.c`/`wakebench.c`.
+  - `/work/uke-macos/nm/NativeMetal` (nhánh `ruri/uke-merge`, sạch `git status`):
+    - `8fa434c` — 8 commit tối ưu từ `origin/night/integration` + Adreno 732 `tu_autotune` + `com.apple.metalfe` probe.
+  - `/work/uke-macos/core` (nhánh `ruri/pad7-core`):
+    - `ac23f61` — truyền `XNU_UBSAN_MINIMAL_RUNTIME` trong `scripts/build-xnu-4k-baseline.sh`, hỗ trợ cụm `M` trong `devicetree.py` và include `kits/uke` trong `build-arm-driver.py`.
+  - `/work/uke-macos/ref/oppo-pad-mini` (nhánh `ruri/pad7-fixes`, sạch `git status`):
+    - `6d00090` — `OPDHidBridge.mm` (cảm ứng Pad 7 + Quartz keyboard), `build_uke.sh` (ký `designated => identifier` giữ quyền Accessibility), `OPDFocusMonitor.swift` v5 (chặn bàn phím ảo tự bật trên ô bảng Activity Monitor và `AXGroup`/`AXWebArea` của Chrome), `OPDPinPadView.swift` (màn khóa Liquid Glass đa ngôn ngữ).
+- **Công thức build 1 bản Master Clean-Install cuối cùng (khi test xong hết):**
+  1. Build sạch từ `worktrees/macos-orig` (`daa097e`) + `core` (`ac23f61`) + `NativeMetal` (`8fa434c`) + `oppo-pad-mini` (`6d00090`) trên `mydnc-mac`.
+  2. Đóng gói 1 ảnh `vendor_boot-macos-master.img` (chỉ ghi `vendor_boot_b`, không chạm slot A / `userdata`) kèm `owner-trust.bundle` chứa CDHash của `NativeAdrenoMetalV2`, `ShengAudio.driver`, `AppleAuthStore` (3 binary 16K), `usbdesc`.
+  3. Đóng gói 1 gói userland cài 1 phát (`master-userland.tgz`): `uke-screend`, `pad7-perfd`, `Pad7Control.app`, `OPDTouchControl.app` v5, `OPDUnlockPlugin.bundle`, `AppleAuthStore` (`libunixnu_apple_auth_store.dylib` + `unixnu-anisetted` + `unixnu-sapd` + FairPlay engines), `pad7-tune.sh` chạy `silicon-daemons install` + `lean-8gb apply --deep` + `mode auto`.
+- **3 điểm nhỏ đang chờ người dùng xác nhận trước khi bấm nút build Master cuối:**
+  1. Chrome 159 Canary ép Dawn/Graphite (cài Chrome Stable chính thức hoặc tạo launcher `--disable-skia-graphite`).
+  2. Hộp thoại cho phép Admin báo sai mật khẩu khi nhập bằng phím ảo → **đã tìm ra nguyên nhân gốc (`CGEventPost` bị chặn bởi Secure Input) và fix qua Kernel HID Feature Report 7 ở `daily45`**, chờ test xác nhận thực tế.
+  3. Kiểm tra lại chu kỳ ngủ/thức + cảm giác mượt sau bản `uke-screend`/`pad7-perfd` mới (và ảnh chụp viền slider độ sáng/âm thanh nếu nghi lỗi shader).
+
+---
+
+## 30/12/2026 21:05 — `daily40`: Tích hợp trọn bộ App Store (`AppleAuthStore` 16K + dung lượng `/` + bypass sạc cứng) + Google Chrome arm64 + Fix dứt điểm bàn phím ảo Activity Monitor
+
+- **Ảnh đang chạy (`vendor_boot_b`):** `/work/uke-macos/images/vendor_boot-macos-daily40.img` (`100,663,296 B`, SHA-256 xem tại `/work/uke-macos/images/daily40.sha`). Kernel SHA-256 `d5ab08eadeef3ecaca1d97408812567d58516332705c037b30fb5f94fcd3785e` (`no unixnu partition`, tuyệt đối không chạm slot A Android / `userdata`). Đường lui nguyên vẹn: `daily35`–`daily39`.
+- **IPv6 USB NCM hiện tại trên `ruri-meiko@100.87.179.8` (`enxacde48001122`):** `fe80::10b3:7383:f2d4:2d81%enxacde48001122` (MAC `ac:de:48:33:44:55`).
+- **Bộ 3 App Store / Apple ID (`AppleAuthStore` 16K) + dung lượng gốc `/` (`worktrees/macos-orig` commit `46e6ad2`):**
+  - Áp đủ 3 bản vá XNU từ `TongHuaQWQ/UniXNU-uke-macOS` `v1.1.0`: `apple-auth-store-inject.patch`, `csops-entitlements-teamid.patch`, `macos-rootfs-statfs-data-space.patch` (giữ nguyên toàn bộ patch scheduler SM7675).
+  - Nạp đủ 3 CDHash 16K vào `owner-trust.bundle` (`b509354b...`, `91a2f303...`, `566c6f3d...`) cùng `NativeAdrenoMetalV2` (`7de2f9d9...`, PR `#153`/`#155`) và `ShengAudio.driver` (`bfde72d6...`).
+  - Cài đủ userland trên Pad 7: `/Library/Application Support/UniXNU/AppleAuthStore/libunixnu_apple_auth_store.dylib`, `/usr/local/bin/unixnu-anisetted` (`:6969`, `org.unixnu.anisetted`), `/usr/local/bin/unixnu-sapd` (`:8099`, `org.unixnu.sapd`), 2 thư viện FairPlay (`libCoreFP.so`, `libstoreapi.so`) tại `/private/var/db/unixnu-auth/fp-engines/`, và cờ `auth_native_mode.txt=fast` + `cdpd_guard.txt=0`.
+  - **Kiểm chứng sống:** `df -h /` báo `110Gi / 102Gi avail` (khớp `/System/Volumes/Data`); `unixnu-anisetted` & `unixnu-sapd` (`sap_available: true`) chạy ổn định; XNU đã tự inject `libunixnu_apple_auth_store.dylib` vào `appstored`, `apsd`, `nehelper`, `cloudd`, `installcoordinationd`.
+- **Bypass sạc cứng (`kern.unixnu_charge_limit`):**
+  - Port `ShengBattery.cpp` + `ShengBattmgr.{c,h}` + `UkeDpu9Sysctl.c` (`XM_PROP_NIGHT_CHARGING 0x37`, mặc định `100%`, hỗ trợ `0` hoặc `60..100`). Kiểm chứng sống: `kern.unixnu_charge_limit: 100`, nhiệt pin mát `37.0°C`, die GPU `50.7°C`, màn `144 Hz`, video phần cứng tự bật (`kern.unixnu_video_on=1`, `kern.vt_paravirt=2`).
+- **Google Chrome arm64 & Fix bàn phím ảo Activity Monitor:**
+  - Cài bản chính chủ `/Applications/Google Chrome.app` (Universal/arm64) để lướt web & xem YouTube đủ icon điều khiển, không dính lỗi SVG của Safari 27.3 beta.
+  - Sửa dứt điểm `/work/uke-macos/ref/oppo-pad-mini/tools/tablet/OPDTouchControl/Keyboard/OPDFocusMonitor.swift`: kiểm tra thêm `kAXSelectedTextRangeAttribute` (`selSettable`) và tọa độ điểm chạm trong `mouseDown`/`mouseUp`/`followup` (đo trực tiếp `axprobe2` thấy ô bảng Activity Monitor có `role=AXTextField`, `valSet=1` nhưng `selSet=0`), đã build & cài nóng `/Applications/OPDTouchControl.app`.
+
+---
+
+## 30/12/2026 20:26 — `daily39`: Bản vá Safari CSS/text speckles (`NativeMetal` PR `#153`/`#155`) + Sửa lỗi bàn phím ảo khi lướt Activity Monitor + Bỏ bóp ẩn 40°C khi cắm sạc
+
+- **Ảnh đang chạy (`vendor_boot_b`):** `/work/uke-macos/images/vendor_boot-macos-daily39.img` (`100,663,296 B`, SHA-256 `d2b954294e6a8262404218d523d63048d3807b387263a1047d5a19ef939a5096`, lưu tại `/work/uke-macos/images/daily39.sha`). Đường lui: `daily35`–`daily38`.
+- **Sửa lỗi đốm CSS/text trên Safari & tối ưu barrier (`NativeMetal` `1ba8800` trên `ruri/uke-merge`):**
+  - Merge `UniXNU/NativeMetal` `origin/main` (`2ff51c4`): **PR `#155`** (`9cb2f08` tắt sysmem fast-clear sync trên A740/A732 sửa dứt điểm đốm chữ/CSS trình duyệt + `ec29141` invalidate `TPL1/UCHE` cho `WindowServer BlurStateCompute -> CASDFLayer`) và **PR `#153`** (`1a15702` thứ tự GMEM fb-fetch + `e162c42` serial buffer write).
+  - Binary đã đóng gói: `/work/uke-macos/nmv2-daily39/NativeAdrenoMetalV2.bundle` (`16,431,136 B`, SHA-256 `98ddf4aaba7590e7d71ed8edaca522b7f93232ee2a2b0843bbfa04ba331cb3d4`, CDHash `7de2f9d9a9f2332e50311ef19964371dda74ef7e`).
+- **Sửa lỗi lướt Activity Monitor bị bật bàn phím ảo (`/work/uke-macos/ref/oppo-pad-mini/tools/tablet/OPDTouchControl/Keyboard/OPDFocusMonitor.swift`):**
+  - Các ô bảng chỉ đọc `NSTableView`/`NSOutlineView` trong Activity Monitor/Finder báo `role="AXTextField"` + `AXEnabled=true` nhưng `AXValue` không cho sửa; đã thêm kiểm tra `AXUIElementIsAttributeSettable(element, kAXValueAttribute)` để không coi ô chỉ đọc là ô nhập liệu. Đã build & cài sống `/Applications/OPDTouchControl.app`.
+- **Bỏ bóp ẩn 40°C khi cắm sạc (`worktrees/macos-orig` `44a93cf`):**
+  - Nâng `PAD7_BATT_WARM_ENTER/HOT_ENTER` lên `43.5°C / 46.5°C` (`pad7_perf_policy.h`) và không ép `gpu_eco=1` ở mức `WARM`, giúp máy giữ trọn `144 Hz`, `cap=100%`, `d2=2803 MHz`, `gpu eff_top=9` (`950 MHz`) khi cắm cáp sạc (`batt=40°C`).
+- **Ghi chú bước mở rộng tiếp theo (nếu cần):** `TongHuaQWQ/UniXNU-uke-macOS` `upstream/main` (`f4b3c85`) đã có sẵn bản vá **App Store (`apple-auth-store-inject` + `unixnu-sapd` + `23fbbb3` chiếu dung lượng Data lên `/`)** và **bypass sạc cứng (`1dae483`)**.
+
+---
+
+## 30/12/2026 20:15 — `daily38`: Giải mã video phần cứng Qualcomm Iris VPU33 + Tối ưu pin/nhiệt/Tiết kiệm pin thật cho SM7675 + Màn khóa Liquid Glass đa ngôn ngữ
+
+### 1. Ảnh đang chạy trên máy thật (`daily38`, chỉ ghi `vendor_boot_b`)
+- **Ảnh đang chạy:** `/work/uke-macos/images/vendor_boot-macos-daily38.img` (`100,663,296 B`, SHA-256 `8439f76bf0a7e220283223107885fff5e06324c0345f622b0911031136259b19`, lưu tại `/work/uke-macos/images/daily38.sha`).
+  - Kernel: `1dc25293e454f81827409c92ed36a4ee5761b79f40377bdf197ba47596ed922b` (`no unixnu partition`, tuyệt đối không chạm slot A Android / `userdata`).
+  - GPU bundle: `/work/uke-macos/nmv2-daily36/NativeAdrenoMetalV2.bundle` (CDHash `94534f3ee98ab26e99e675dfb7843cca4e5652d2`, mở rộng pool tái sử dụng texture YCbCr→RGB).
+  - Audio HAL: `/work/uke-macos/audio-daily36/ShengAudio.driver` (CDHash `bfde72d6d9321edc9412c1778cab90a9c7c7a994`, Xiaomi ODM Dolby DAX 20-band + `kern.unixnu_amp_vol=255`).
+  - **Đường lui nguyên vẹn:** `daily35`, `daily36`, `daily37` trong `/work/uke-macos/images/`.
+- **Máy chủ USB hiện tại (Linux Tailscale):** `ruri-meiko@100.87.179.8` (`ruri-meiko-G5-GD`), fastboot `/home/ruri-meiko/Android/Sdk/platform-tools/fastboot` (serial `6e87bb98`), USB NCM `enxacde48001122` (`fe80::2/64` unmanaged), SSH Pad 7 qua ProxyJump: `ssh -i ~/.ssh/id_ed25519 -J ruri-meiko@100.87.179.8 "ruri@fe80::1488:a6ec:b6aa:a045%enxacde48001122"`.
+
+### 2. Các hạng mục đã hoàn thiện & kiểm chứng sống trên `daily38`
+1. **Giải mã video phần cứng Qualcomm Iris VPU33 (`QcomIris` / `vpu30_2v.mbn`) — HOẠT ĐỘNG 100% NGUYÊN BẢN & TỰ BẬT KHI KHỞI ĐỘNG:**
+   - **Nguyên nhân gốc đã tìm ra:** `qcom_iris_vpu_power_off_controller()` (`drivers/QcomIris/src/IrisVpu.c`) ghi `AON_WRAPPER_MVP_NOC_LPI_CONTROL` (`0xe0000`) = `1` (`REQ_POWER_DOWN_PREP`) sau vòng tự kiểm khi `start()` nhưng không xóa về `0`. Trên VPU33 (SM7675), thanh ghi này thuộc miền Always-On nên kẹt vĩnh viễn Q-channel của MVP Data NoC, khiến khối CCE treo ngay gói bitstream đầu tiên (`SC WD fired`) dù Xtensa CPU và SMMU không báo lỗi.
+   - **Bản vá:** xóa `0xe0000` về `0` sau khi poll `0xe0004` trong `IrisVpu.c` và `UkeVideoProbe.cpp` (`prepareBoot()`), đồng thời đặt `RCG_CFG_HW_CLK_CTRL` trong `Sm7675VideoCc.c` và ghi SMMU `ACTLR = 0x103` + `coherent_walk = 1` trước `qcom_iris_mmu_program()`. `pad7-perfd` tự động bật `kern.unixnu_video_on=1` và `kern.vt_paravirt=1` (`1 -> 2`) sau khi userspace lên (an toàn boot).
+   - **Kiểm chứng sống ngay sau reboot (không chạy sysctl tay):**
+     - **H.264 1080p60:** `UsingHW=1`, `60/60` khung hình (`0` lỗi), ảnh PNG xuất từ NV12 chuẩn màu, sắc nét.
+     - **H.264 4K30:** `UsingHW=1`, `30/30` khung hình (`0` lỗi).
+     - **HEVC 1080p:** `UsingHW=1`, `10/10` khung hình (`0` lỗi), ảnh PNG chuẩn 100%.
+     - **Hình nền động macOS (`WallpaperAerialsExtension`):** đã bật lại (`pad7-wallpaper dynamic`), dùng giải mã phần cứng (`kern.unixnu_video_sessions: sessions 24`), CPU nền `WindowServer` chỉ ~6.6% và GPU idle `0%` (`53.9°C`).
+2. **Tối ưu pin, nhiệt & chế độ Tiết kiệm pin thật riêng cho chip SM7675:**
+   - **Kernel (`package/CpuFreqProbe.cpp`, `package/GpuPowerProbe.cpp`, `package/UkeDpu9Sysctl.c`):**
+     - Thêm 3 sysctl điều khiển nóng: `kern.unixnu_cpu_cap_pct` (`40..100`), `kern.unixnu_cpu_eco` (`0/1`), `kern.unixnu_gpu_eco` (`0/1`).
+     - Chế độ thường (`eco=0`): tăng tốc ngưỡng leo xung A720/X4 (`busy >= 550`), nâng A520 khi chạm để mở app bốc hơn, đồng thời rút `frame_ms=180` + `hold_ms=250` để xung tự hạ về mức nghỉ trong `<0.5s` thay vì bị ghim 2.8 GHz bởi các nhịp vẽ 1 Hz.
+     - Chế độ Tiết kiệm pin (`eco=1`, `cap=65%`, `gpu_eco=1`): tắt turbo, giới hạn trần A720/X4 còn 65% (`1593/1766 MHz`), đỗ nhân lớn Cortex-X4 (`rec_mask=0x7f` khi tải nhẹ/vừa), giới hạn L3 và DDR5X BCM (`MC0`/`SH0`), hạ trần Adreno 732 xuống mức 6 (`eff_top=6`, sàn hoạt động mức 3 `500 MHz`) và về nghỉ nhanh hơn.
+   - **Daemon & thanh menu (`tools/pad7/perf/pad7-perfd.c`, `pad7_perf_policy.h`, `tools/pad7/tune/pad7-tune.sh`, `tools/pad7/control/Pad7Control.m`):**
+     - `pad7-perfd` đọc trực tiếp trạng thái *Low Power Mode* của macOS qua Darwin notification `com.apple.system.lowpowermode` (phản ứng trong ~2–3s, ưu tiên cao hơn cả chế độ `max`).
+     - `Pad7Control.app` hiển thị nhãn `ECO` / `Tiết kiệm pin` trên thanh menu bar khi Low Power Mode bật.
+     - Đặt `/var/db/pad7-tune/perf-mode` về `auto`, `pmset -b tcpkeepalive 0 powernap 0 lessbright 1`.
+   - **Đo thực tế trên Pad 7 (với hình nền động đang bật):**
+     - Trước (`daily36` bị ghim `max`): dòng rút pin **`-1853 mA` (~7.3 W)**, GPU lên tới `75.3°C`.
+     - Sau (`daily38`, LPM OFF): dòng rút **`-1010 mA` (~3.96 W)**, GPU ổn định **`53.9°C`** (-21.4°C).
+     - Sau (`daily38`, **bật Low Power Mode**): dòng rút giảm còn **`-532 mA` (~2.09 W — giảm 71% công suất tiêu thụ!)**, CPU hạ ngay xuống `1478 / 1593 / 1766 MHz`, GPU `500 MHz`, màn `120 Hz`.
+3. **Loa lớn chuẩn Android & Màn hình khóa Liquid Glass đa ngôn ngữ:**
+   - Loa: `kern.unixnu_amp_vol: 255` (`FS19xx` reg `0x16` = `0xffc0`), Dolby DAX `dynamic` (`0 overloads`).
+   - Màn hình khóa (`OPDUnlockPlugin.bundle` trong `/work/uke-macos/ref/oppo-pad-mini/tools/tablet/OPDUnlock/Plugin/OPDPinPadView.swift`): đồng bộ ngôn ngữ hệ thống macOS (EN/VI/ZH) và nâng cấp toàn bộ nút bấm (bàn phím PIN, bàn phím QWERTY cảm ứng, nút pill dưới đáy, nút chuyển tay) sang Liquid Glass tương tác (`.glassEffect(.clear.interactive())`).
+4. **Ghi chú App Store & Python:**
+   - App Store không tải/cài được app DRM vì macOS trên UniXNU không có Apple Silicon SEP attestation & FairPlay hardware keybag thật (nên dùng `.dmg`/`.pkg` hoặc Homebrew thay thế).
+   - Cài Python: không dùng hộp thoại Command Line Tools (catalog beta `26C5035r`), nên cài trực tiếp bộ cài universal2 `.pkg` từ python.org hoặc qua Homebrew.
+
+---
+
+## 30/12/2026 17:43 — `daily35` chạy ổn định trên slot B + sửa dứt điểm lỗi đen màn khi tắt/bật nguồn với màn hình khóa OPPO (`OPDUnlock`)
+
+### 1. Ảnh đang chạy trên máy thật (`daily35`, chỉ ghi `vendor_boot_b`)
+- **Ảnh đang chạy:** `/work/uke-macos/images/vendor_boot-macos-daily35.img` (`100,663,296 B`, SHA-256 `adfeaac1f490ae41d566be91fc0e777e2d8a39a6838ddc378165571c33dd8c99`, lưu tại `/work/uke-macos/images/daily35.sha`, `pack.sh` đã bật `native-ufs-mcq=1`, giữ `awdl=0 bluetooth=0`).
+  - Ghi chú thử `awdl=1` (`daily34`): panic khi boot → ABL đánh dấu `slot-unbootable:b`, đã xác nhận phải giữ `awdl=0` (và AirDrop cũng cần thêm stack Bluetooth QCA + firmware).
+  - **Đường lui nguyên vẹn:** `daily29`, `daily30`, `daily31`, `daily32`, `daily33` trong `/work/uke-macos/images/`.
+- **Màn hình khóa OPPO (`OPDUnlock`) & `uke-screend` (commit `3ee5b73` trên `worktrees/macos-orig`):**
+  - Đã bật `OPDUnlock` (`authdbEnabled: true`, `autoLoginEnabled: false`, `MultipleSessionEnabled: true`) với PIN 6 số cho user `ruri`.
+  - **Sửa 2 lỗi gốc gây màn khóa cũ + đen màn khi bấm nút nguồn tắt → bật lại (`tools/screend/uke-screend.c`, `tools/pad7/control/Pad7Control.m`):**
+    1. `opd-unlockd` tự đặt quyền `0700 root:wheel` cho `/Library/Application Support/org.unixnu.OPDUnlock`, làm `uke-screend -L` (chạy dưới quyền `ruri`) và `Pad7Control` không `stat()` được `vault.json` nên rớt về `SACLockScreenImmediate()` (màn khóa gốc). Đã sửa để daemon root kiểm tra `hasOpdUnlock()` trước rồi truyền cờ `-O` (`SACSwitchToLoginWindow` có guard `kCGSessionOnConsoleKey`), còn `Pad7Control` kiểm tra `OPDUnlockPlugin.bundle` + socket `/var/run/org.unixnu.opdunlock.sock`.
+    2. `pmset displaysleepnow` chạy bất đồng bộ nên ngay sau `lockAndSleep()`, `follow()` thấy `!displayAsleep() && screen_off==1` liền đẩy ngược `kern.unixnu_screen_off=0` đúng 1 ms trước khi `powerd` tắt màn → làm kernel tưởng màn đang sáng trong khi `WindowServer` đang ngủ đen (bấm nguồn lại bị coi là tắt tiếp). Đã thêm `gSleepGraceUntil`, đợi `SecurityAgentHelper-arm64` khởi tạo xong trước khi `displaysleepnow`, đồng bộ idle-timeout màn khóa (30s) qua `com.apple.iokit.hid.displayStatus` + timer 2s với cờ `gIdleOff`/`gActivityOn`, và tự đánh thức ngay nếu bấm nguồn lúc `CGDisplayIsAsleep()==1`.
+  - **Kiểm chứng sống trên Pad 7:** Tắt màn (`kern.unixnu_screen_off=1`) → chờ 6s giữ nguyên tắt (`Display is turned off`, 0 bounce) → bật màn (`kern.unixnu_screen_off=0`) → sáng tức thì (`Display is turned on`, `brightness=898`) thẳng vào màn hình nhập PIN OPPO (`SecurityAgentHelper-arm64` / `OPDUnlockPlugin:pin`), cảm ứng `paused=0`, Wi-Fi giữ nguyên kết nối.
+  - **Đường lui khẩn cấp `OPDUnlock`:** `sudo /usr/local/bin/pad7-unlock.sh rollback`.
+- **Hiệu năng SM7675 thực đo trên `daily35`:** `kern.unixnu_ufs_mcq=1` + `coherent=1` (đọc/ghi 256 MB đạt **~1.0–2.0 GB/s** vs ~288 MB/s khi `mcq=0`), mở app Calculator `0.15s` / TextEdit `0.17s` / Calendar `0.17s` / Activity Monitor `0.36s`, `pad7-perfd` chế độ `max` (144 Hz, CPU full `1.9/2.61/2.80 GHz`, GPU full `950 MHz`), Mission Control 6 cửa sổ ~84 FPS trung bình (gồm cả nhịp nghỉ `0.45s`), Wi-Fi tự nối mạng 5 GHz trong `<41s` từ cold boot (`ping 1.1.1.1` 4/4, `0% loss`).
+
+---
+
+## 30/12/2026 15:36 — `daily33` (chi tiết kỹ thuật gốc các bản vá)
+
+### 1. Ảnh đang chạy trên máy thật (`daily33`, chỉ ghi `vendor_boot_b`)
+- **Ảnh đang chạy:** `/work/uke-macos/images/vendor_boot-macos-daily33.img` (`100,663,296 B`, SHA-256 `f4d9105ffe56d5564e12f7c946cc450d12b886917341d9fcb613468c6d6eb80e`, lưu tại `/work/uke-macos/images/daily33.sha`).
+  - Kernel: `f82b79b8cacb316b79b905b7548a918ae5cbf2c7d95c3af7df374d3c05696af0` (`no unixnu partition`, không chạm slot A Android / `userdata`).
+  - GPU bundle: `/work/uke-macos/nmv2-daily32/NativeAdrenoMetalV2.bundle` (`16,430,912 B`, CDHash `ed12c57aa8a670aab2d77059d606a112b8a30b3b`, **không có `/Library/Preferences/org.unixnu.nm.env`**).
+  - Audio HAL: `/work/uke-macos/audio-out-new/ShengAudio.driver` (`88,752 B`, CDHash `56f478e68f39ed5a7be54b4cc569a9912d7427ed`, Xiaomi ODM Dolby DAX 20-band).
+  - **Đường lui nguyên vẹn:** `daily29`, `daily30`, `daily31`, `daily32` trong `/work/uke-macos/images/`.
+- **Kết nối SSH / Fastboot trực tiếp qua máy Windows Tailscale (`laptop-rc47tegq`, `100.65.215.0`):**
+  - Windows PC: `ssh -i ~/.ssh/id_ed25519 pc@100.65.215.0` (serial fastboot chữ thường `6e87bb98`).
+  - Pad 7 USB NCM: `ssh -i ~/.ssh/id_ed25519 -J pc@100.65.215.0 "ruri@fe80::1488:a6ec:b6aa:a045%38"`.
+
+### 2. Kết quả kiểm chứng trực tiếp trên máy thật (`daily33`)
+1. **Hình ảnh & đổ bóng Liquid Glass — 0 lỗi hình ảnh (giữ nguyên hiệu ứng macOS, xóa sạch `nm.env`):**
+   - Bisect 4 cờ an toàn A732 xuống đúng 2 cơ chế cần thiết (vẫn giữ **HW-VSC ON** cho tốc độ): `DISABLE_UBWC_UCHE_COHERENT` + `SPLIT_ALL_BARRIERS` (Clean-before-Invalidate trên UCHE).
+   - Nướng thẳng vào `/work/uke-macos/nm/NativeMetal`: `cpp/pm4-a740/src/emitter.cpp`, `cpp/pm4-a740/src/ib_writer.cpp`, `cpp/pm4-a740/src/gmem_a740.cpp`, `objc/NativeAdrenoMetalV2/NativeAdrenoMetalV2.mm`.
+   - Kiểm chứng bằng video `screencapture -x -V 5` (`30/30` khung hình sạch 100% qua Mission Control 12 cửa sổ, thanh `Q Search`, pill `< | >`, System Settings active/inactive).
+2. **Màn hình 144 Hz & DPU9 UBWC 4.0 direct scanout:**
+   - `kern.unixnu_panel_hz: 144`, `hw.unixnu_dpu_ubwc_scanout: 2`, `kern.unixnu_dpu9_ubwc_diag: reg=1 ready=1 mode=2 ... errs=0`, `kern.unixnu_ufs_coherent: 1`.
+   - Đo thực tế không tắt bóng/Liquid Glass: cuộn liên tục ~55 FPS (giới hạn bởi tốc độ lặp phím gửi vào Finder; DPU9 scanout 144 Hz, 0 lỗi UBWC); Mission Control nhẹ mượt và 0 glitch.
+3. **Cảm ứng khi đánh thức / khởi động:**
+   - Sửa đồng bộ `uke-screend` + `package/AppleARMBacklight.cpp` + `package/TouchProbe.cpp`.
+   - Test thực tế `pmset displaysleepnow` (5s, `screen_off=1`, `paused=1`) → đánh thức (`screen_off=0`, `hz=144`, `paused=0`, `f=100 ok=100`) — cảm ứng sống ngay lập tức.
+4. **Loa Dolby DAX (Xiaomi ODM 20-band):**
+   - `/usr/local/bin/pad7-sound` → `dynamic`, `/usr/local/bin/pad7-sound check` → `375 cycles, 0 overloads`, `afplay` → `AFPLAY_OK`.
+5. **Wi-Fi kết nối thật & ổn định (sửa triệt để 2 bug gốc):**
+   - **Bug #1 (`package/WifiNet.cpp`):** Trường timestamp `0x8d0` của struct kết quả quét `0x8e8` trên macOS 27.3 bị ghi raw ticks 24 MHz thay vì nanosecond → `CoreWiFi` tính `age_ms ~ 741,000 ms` và lọc bỏ 100% AP sau 10 giây kể từ lúc boot; đồng thời bổ sung đủ kênh 2.4/5 GHz DFS. Đã sửa bằng `absolutetime_to_nanoseconds(mach_continuous_time()) - age_ms * 1e6`.
+   - **Bug #2 (`drivers/Ath12kWifi/src/nw_cfg80211_control.c`, `nw_mainline.c`):** Sau mỗi lần `dev_open(primary)` (mỗi lần disassociate/reconnect), `ath11k` đặt `state_11d = ATH11K_11D_PREPARING` và đẩy `channel_update_work` vào hàng đợi; work này gọi `wait_for_completion_timeout(&ar->completed_11d_scan, 20 * HZ)` chặn toàn bộ vòng lặp đơn luồng `lx_pump()` đúng 20 giây, làm `nw_mainline_run()` không kịp gửi `op 264` (`JOIN_REQUEST`) trước khi `airportd` timeout `-3905` ở giây thứ 10. Đã sửa bằng cách gọi `ath11k_mac_11d_scan_stop(hw->priv)` ngay sau `dev_open` (không đụng `deps/linux/`) và báo `ui.operation != 0` trong `nw_mainline_pending()`.
+   - **Xác minh sống:** `en0` tự kết nối Wi-Fi 5 GHz ch 157 (`5785 MHz`, `WPA: Key negotiation completed`), `ping 1.1.1.1` `5/5` (`0% loss`, ~30.5 ms), `ping google.com` `10/10` (`0% loss`, ~51.6 ms), đồng bộ giờ NTP tự động, và **giữ nguyên kết nối + `ping 1.1.1.1` `4/4` `0% loss` sau chu kỳ ngủ/thức màn hình**.
+6. **Icon Wi-Fi trên thanh menu bar:**
+   - Bật `com.apple.controlcenter` (`WiFi=18`, `NSStatusItem Visible WiFi=true`) và xác minh trực quan qua ảnh chụp thanh menu bar (`topbar_connected.png` hiện đủ vạch sóng Wi-Fi trắng cạnh icon pin).
+
+---
+
+## 30/12/2026 10:36 — Lịch sử bản `daily30` (lưu tham khảo)
+
+### 1. Trạng thái máy thật hiện tại (AN TOÀN — chưa ghi gì lên máy)
+- **Slot B vẫn đang chạy nguyên `daily29`** (`vendor_boot-macos-daily29.img`, `0a1d9a1e...`). Slot A (Android) và `userdata` tuyệt đối không chạm.
+- **Tình trạng pin sáng 30/12:** Đêm 29→30/12 (~00:15) máy đã vào **Fastboot** (`USB\VID_18D1&PID_D00D\6E87BB98`) để chờ bấm *Install* driver Google Fastboot trên Windows; lệnh `fastboot flash` **chưa hề chạy**. Máy nằm ở Fastboot ~10 tiếng trên cổng USB PC nên cạn pin sâu (hiện đang cắm củ sạc tường, đèn đỏ chớp pre-charge). Đợi sạc lên ≥20–30% rồi mới bật máy / nạp `daily30`.
+- **`/Library/Preferences/org.unixnu.nm.env` trên Pad đã được xóa sạch** trước khi vào fastboot, nên khi boot `daily30` sẽ kiểm chứng 100% hành vi mặc định trong driver.
+- **Ghi chú máy Windows đang cắm cáp Pad 7:**
+  - Đã bật persistent CDC Union grouping cho `UsbNcm` (`HKLM\SYSTEM\CurrentControlSet\Control\Class\{36fc9e60-c465-11cf-8056-444553540000}\0003\EnumeratorClass = 02 00 00`), hoạt động ổn định qua cáp USB (`Ethernet 3`, Pad IP `169.254.83.221`, MAC `AC-DE-48-33-44-55`).
+  - Đã chuẩn bị sẵn tại `C:\Users\PC\Documents\deepseek-harness\default-workspace\pad7-flash\`:
+    - `platform-tools\fastboot.exe` (`37.0.3-16887417`)
+    - `usb_driver\android_winusb.inf` (hôm qua đang dừng ở hộp thoại Windows Security hỏi bấm *Install*)
+    - `vendor_boot-macos-daily30.img` (`100,663,296 B`, SHA-256 khớp bit-for-bit `d584c7e166c7439a1a440bd67c5789b1bc522847a9cf8d0d9de15b867f6fbe15`).
+  - Có sẵn relay ConPTY-safe `C:\Users\PC\Documents\deepseek-harness\default-workspace\pad7-relay.exe`.
+
+### 2. Toàn bộ thay đổi đã tích hợp vào `daily30` (đã build & kiểm tra toàn vẹn)
+- **Ảnh đầu ra:** `/work/uke-macos/images/vendor_boot-macos-daily30.img` (`100,663,296 B`, SHA-256 `d584c7e166c7439a1a440bd67c5789b1bc522847a9cf8d0d9de15b867f6fbe15`, lưu tại `/work/uke-macos/images/daily30.sha`, script đóng gói `/work/uke-macos/chain30.sh`). Boot-args `995 B` (không `data-reset`, giữ `vsync=144`, `acm=3 sep=3`, `awdl=0`).
+  - **Đường lui:** `/work/uke-macos/images/vendor_boot-macos-daily29.img`, kernel cũ `/work/uke-macos/kernel-daily29/`.
+- **Thành phần đã đóng gói trong `daily30`:**
+  1. **Sửa triệt để lỗi hình ảnh / header / đổ bóng Liquid Glass cho toàn hệ thống (không tắt hiệu ứng, giữ `Apple4=YES`):**
+     - Đối chiếu trực tiếp Mesa `freedreno_devices.py` trên `mydnc-mac`: Adreno 732 (`0x43030B00` / FD735) là **`a7xx_gen2`** (`num_ccu = 3`), **KHÔNG phải `a7xx_gen3` (A750)**.
+     - Xác minh thực tế trên Pad (`Reboot 1` & `Reboot 2` bằng `screencapture -v` Light/Dark Mode): tắt `Shared-RT UBWC` + `Heap CS-only UBWC` triệt hoàn toàn khối vuông 16×4 UBWC trên thanh tiêu đề Finder & ô Search Settings (`NSScrollEdgeEffect`) mà không tụt tốc độ. Phát hiện thêm khi vuốt 3 ngón (Mission Control) bị lỗi header vì `nm.env` chỉ áp cho `WindowServer` (bỏ sót `Dock`/app) và A732 bị gộp nhầm bỏ `tile-end WFI`.
+     - Đã sửa thẳng vào `/work/uke-macos/nm/NativeMetal` (sync sang `mydnc-mac:~/uke-macos-build/NativeMetal-new`):
+       - `objc/NativeAdrenoMetalV2/NativeAdrenoMetalV2.mm` (`nm_v2_shared_rt_ubwc_allowed`, `nm_v2_heap_cs_only_ubwc_allowed`, `sharedRtAllowed`): bỏ `NM_ADRENO732_CHIP_ID` khỏi nhánh A750.
+       - `cpp/pm4-a740/src/gmem_a740.cpp` (`emit_gmem_tile_end_mrt`): giữ `CP_WAIT_FOR_IDLE` cuối tile cho A732 giống A740 (`a7xx_gen2`).
+     - Binary mới `/work/uke-macos/nmv2-daily30/NativeAdrenoMetalV2.bundle/Contents/MacOS/NativeAdrenoMetalV2` (`16,430,912 B`, SHA-256 `73479d2d...`, CDHash `b5ff9c8793465826cc931b77bfaab55207fb0432`, đã thêm vào `owner-trust.bundle`).
+  2. **Sửa lỗi đánh thức sáng màn nhưng không ăn cảm ứng (`paused=1` kẹt khi `screen_off=1`):**
+     - `worktrees/macos-orig/package/AppleARMBacklight.cpp`: trong `requestFired` (khi `goal > 0` và nắp không đóng) và `uke_backlight_power_unblank`, tự đồng bộ gọi `uke_screen_set_off(false)` nếu `uke_screen_is_off()` đang kẹt `true`.
+     - `worktrees/macos-orig/package/TouchProbe.cpp`: thêm cờ `justWoke` sau khi thoát ngủ màn để xả ngay frame cảm ứng đầu tiên thay vì `continue` thẳng vào `thread_block()`.
+  3. **Bật mặc định DPU9 UBWC 4.0 direct scanout + UFS coherent DMA trong kernel:**
+     - `worktrees/macos-orig/package/UkeDpu9Backend.cpp`: đổi mặc định `ubwcMode = 2u` (vẫn cho phép ghi đè qua `dpu-ubwc=0/1/2`, không tốn byte `boot-args`) để `WindowServer` cấp phát swapchain UBWC 4.0 ngay từ lúc khởi động (trước đây SIP khóa không restart được `WindowServer` nên `hw.unixnu_dpu_ubwc_scanout=2` qua sysctl không có tác dụng).
+     - `worktrees/macos-orig/drivers/ShengUfs/NativeUfs.cpp`: mặc định `wanted = 1` cho UFS cache-coherent DMA (gồm luôn toàn bộ tối ưu touch IRQ + UFS zero-copy 4 MiB).
+     - Kernel mới `/work/uke-macos/out/uke/macos-27.3-uke/uke-macos/kernel/kernel.macho` (SHA-256 `2e2512d8e284d810c2d68678d931172d3e4ade39ef2a383e893a0a37ec0b11f2`, qua `check-core-contract.py`, `check-patch-copies.py`, và 7/7 host tests `tools/pad7/run-opt-tests.sh`).
+  4. **Nhập loa Dolby DAX (Xiaomi ODM 20-band):**
+     - Thay `Library/Audio/Plug-Ins/HAL/ShengAudio.driver` từ bản cũ `71,552 B` (báo `no tuning 2003332927`) sang bản mới `/work/uke-macos/audio-out-new/ShengAudio.driver` (`88,752 B`, SHA-256 `061e6543...`, CDHash `56f478e68f39ed5a7be54b4cc569a9912d7427ed`, đã nằm sẵn trong `owner-trust.bundle`; cũng đã cập nhật `mydnc-mac:~/uke-macos-build/make-runtime-new.py`).
+  5. **Sửa `wifi-join.sh` phá Wi-Fi nhà:**
+     - Cập nhật cả `/work/uke-macos/debug-ssh/ssh/wifi-join.sh` và `worktrees/macos-orig/tools/pad7/boot/wifi-join.sh` (và sync sang `mydnc-mac`): bỏ vòng lặp vô hạn spam `networksetup -setairportnetwork` cho SSID công ty, bỏ tắt/bật radio `en0` mỗi 3 lần, bỏ `launchctl kickstart -k system/org.unixnu.wifi.supplicant` mỗi 6 lần, chỉ thêm SSID dự phòng ở index 99 nếu chưa có rồi để macOS tự quản lý.
+     - **Lưu ý Wi-Fi cần theo dõi thêm sau khi lên `daily30`:** Log `airportd` lúc thử mạng Wi-Fi 5 GHz trên `daily29` cho thấy `wpa_supplicant` đã bắt tay 5 GHz thành công (`WPA: Key negotiation completed` → `CTRL-EVENT-CONNECTED`), nhưng `airportd` vẫn báo `Failed to associate ... returned error code -3905` (`Join timed out ... stop EAPOL and disassoc`) rồi đá sang 2.4 GHz (chưa nhận được `kEvAssocDone` kịp hoặc `NW_CONTROL_SET_PORT` báo muộn). Cần kiểm chứng lại trên `daily30` sau khi đã dẹp `wifi-join.sh`; nếu vẫn bị `-3905`, truy tiếp đường `NW_CONTROL_SET_PORT` → `on_connect_done` → `post_association_result` trong `package/WifiNet.cpp` & `drivers/Ath12kWifi/src/nw_mainline.c`.
+
+### 3. Trạng thái Git hiện tại (TẤT CẢ CHƯA COMMIT — chờ xác minh sống trên `daily30` rồi mới commit gọn)
+- `worktrees/macos-orig` (`ruri/pad7-dual`, trên `4400ba6`):
+  - Modified: `drivers/ShengUfs/{NativeUfs.cpp,RootCommands.h,UfsMcq.h}`, `package/{AppleARMBacklight.cpp,ShengBattery.cpp,TouchBoard.h,TouchProbe.cpp,UkeDpu9Backend.cpp,UkeScreenSysctl.c}`, `tools/pad7/boot/wifi-join.sh`, `tools/pad7/ux/pad7-touch-ux.sh`
+  - Untracked: `tools/pad7/host/{diskbench.c,diskdog.c,wakebench.c}`, `tools/pad7/patches/{genispi-dma-irq.patch,ramblock-zerocopy-4m.patch}`
+- `/work/uke-macos/nm/NativeMetal` (`ruri/uke-merge`, trên `3252bba`):
+  - Modified: `cpp/pm4-a740/src/gmem_a740.cpp`, `objc/NativeAdrenoMetalV2/NativeAdrenoMetalV2.mm`
+- `/work/uke-macos/core/drivers/{QcomGeniSpi,RamBlock}` (đã sync sang `mydnc-mac:~/uke-macos-build/UniXNU/drivers/`):
+  - Modified: `QcomGeniSpi/{GeniSpi.c,GeniSpi.h,Test/geni-spi.c}`, `RamBlock/{DirectDisk.h,NativeRamBlock.cpp,Test/direct.cpp}`
+
+### 4. Việc kế tiếp ngay khi Pad 7 sạc xong (≥20–30%)
+1. **Nạp `vendor_boot_b` bản `daily30` (tuyệt đối KHÔNG chạm slot A / `userdata`):**
+   - **Nếu cắm vào máy Linux:** chạy `/work/uke-macos/flash-wait.sh /work/uke-macos/images/vendor_boot-macos-daily30.img d584c7e166c7439a1a440bd67c5789b1bc522847a9cf8d0d9de15b867f6fbe15` rồi vào Fastboot (`Vol- + Power` hoặc `sysctl -w kern.unixnu_next_boot=1 && reboot`).
+   - **Nếu cắm vào máy Windows:** bấm **Install** cho `android_winusb.inf` nếu chưa cài xong, rồi chạy:
+     ```powershell
+     cd C:\Users\PC\Documents\deepseek-harness\default-workspace\pad7-flash
+     .\platform-tools\fastboot.exe -s 6e87bb98 flash vendor_boot_b .\vendor_boot-macos-daily30.img
+     .\platform-tools\fastboot.exe -s 6e87bb98 set_active b
+     .\platform-tools\fastboot.exe -s 6e87bb98 reboot
+     ```
+2. **Xác minh đủ 5 hạng mục trên máy thật (`daily30`, `/Library/Preferences/org.unixnu.nm.env` trống):**
+   - **Hình ảnh / header / vuốt 3 ngón:** kiểm tra vuốt 3 ngón lên/xuống Mission Control, Finder, Settings, Safari ở cả Light & Dark Mode → 0 lỗi header, 0 mất đổ bóng/Liquid Glass. (Nếu vuốt 3 ngón vẫn còn chớp 1 khung nào, kiểm tiếp `NATIVE_METAL_DISABLE_VSC_EMPTY_TILE_SKIP=1` và `NATIVE_METAL_DISABLE_UBWC_UCHE_COHERENT=1` qua `nm.env` có prefix `*` để áp cả `Dock`).
+   - **144 Hz + DPU9 UBWC 4.0:** kiểm `kern.unixnu_dpu9_ubwc_diag` phải có `mode=2 flips>0 errs=0`; đo lại FPS thật (`fps.sh` + `gNmCpuProf`) cho Mission Control (cả số cửa sổ bình thường lẫn nặng) và cuộn/kéo cửa sổ.
+   - **Cảm ứng khi đánh thức:** khóa/tắt màn hình rồi bấm nút nguồn bật lại nhiều lần → `kern.unixnu_screen_off == 0`, `paused == 0`, ăn cảm ứng ngay, `kernel_task` rảnh ~1,4% CPU.
+   - **Loa Dolby DAX:** chạy `/usr/local/bin/pad7-sound` (phải ra `dynamic`), test đổi `music`/`movie`/`voice`, chạy `pad7-sound check` (0 overloads) và phát thử âm thanh thực.
+   - **Wi-Fi:** kiểm nối mạng Wi-Fi 5 GHz giữ kết nối ổn định không bị ngắt; nếu còn lỗi `-3905` thì bắt log `dmesg` + `unixnu-wifi.log` + `airportd` để vá dứt điểm `WifiNet.cpp`/`nw_mainline.c`.
+3. **Chốt Git:** sau khi cả 5 mục đạt trên máy thật, tách commit gọn theo từng mục tiêu trên `ruri/pad7-dual` (và `ruri/uke-merge` của `NativeMetal`).
+
+---
+
+## 29/12/2026 20:40 — Touch IRQ + UFS zero-copy xong; đã tìm ra nguyên nhân lỗi kính & nút thắt 144 Hz
+
+### 1. Đã hoàn tất và xác minh trên máy thật (`daily29`, slot B)
+- **Ảnh đang nạp:** `/work/uke-macos/images/vendor_boot-macos-daily29.img` (`0a1d9a1e...`), kernel `8239d0f0...`. Đường lui: `vendor_boot-macos-daily28.img`. Android ở slot A nguyên vẹn (tuyệt đối không chạm `*_a` / `userdata`).
+- **Sửa `sheng-touch` đốt ~28% CPU lúc rảnh (`kernel_task` 28,0% → 1,4%):**
+  - Đổi TLMM GPIO 54 IRQ sang `armcpu_spi_share(TB_TLMM_INTID, ...)` (có thử lại tới khi `armcpu_gic_ready`), gắn DMA IRQ QUPv3 SE4 (INTID 389 = `32 + 0x165`) qua `prep_dma`/`wait_dma` trong `QcomGeniSpi` cho gói `>= 256 B`, tạm dừng hẳn khi màn tắt hoặc gập nắp (`uke_screen_wait`).
+  - Xác minh sống trên Pad: `kern.unixnu_touch_stats: irq=1/9/0/0 spi=1/8/0/0 paused=1 f=8 ok=8 c=0 hid=0 doze=1/0/4/t2`, `kernel_task` ~1,4% CPU.
+- **Sửa nghẽn đĩa UFS + RamBlock (zero-copy 4 MiB + pipeline):**
+  - `RamBlock`: khai báo trần 4 MiB (`kIOMaximumByteCountRead/WriteKey`), chuyển `stage` sang lazy, thêm đường nhanh zero-copy `readDesc`/`writeDesc` trực tiếp trên `IOMemoryDescriptor` + `readv` fallback, tăng `kRanges` lên 32.
+  - `ShengUfs`: thêm `hostSlotTryTake` không chặn/không deadlock, `gSpinUs=0`, `native_ufs_store_{read,write}_desc` (tái dùng `UfsPrd[64]` 1 KiB trên stack), sysctl `kern.unixnu_ufs_{desc,pipe,chunk_kb}`.
+  - Kết quả đo thực tế trên Pad (file 128 MiB `/dev/urandom` sau `purge`, kiểm bit-for-bit `diskbench fill/check` 256 MiB 0 lỗi trên cả `mcq=0` và `mcq=1`, 47 GiB + 900.804 lệnh 0 lỗi):
+    - Đọc tuần tự 1 luồng: **460 → 3.161 MiB/s**; 4 luồng: **1.560 → 4.150 MiB/s** (52 µs/op, 0,22 core).
+    - `mcq=1` vs `mcq=0` với zero-copy: đọc ngẫu nhiên 4K×32 nhanh hơn ~2–3% (91,6k vs 87,9k IOPS) và nhẹ CPU hơn 5–10%; tuần tự ngang nhau (~4,12 vs 4,15 GB/s).
+  - **Chưa build vào ảnh:** đã đảo mặc định `probeUfsCoherence` `wanted = 1` trong `worktrees/macos-orig/drivers/ShengUfs/NativeUfs.cpp:1311` (chưa sync/build sang `daily30`; trên `daily29` đang bật nóng bằng `sysctl -w kern.unixnu_ufs_coherent=1`).
+- **Tất cả chỉnh sửa hiện CHƯA commit:**
+  - `worktrees/macos-orig` (`ruri/pad7-dual`): `drivers/ShengUfs/{NativeUfs.cpp,RootCommands.h,UfsMcq.h}`, `package/{ShengBattery.cpp,TouchBoard.h,TouchProbe.cpp,UkeScreenSysctl.c}`, `tools/pad7/ux/pad7-touch-ux.sh`, thêm `tools/pad7/host/{diskbench.c,diskdog.c,wakebench.c}` và `tools/pad7/patches/{genispi-dma-irq.patch,ramblock-zerocopy-4m.patch}`.
+  - `/work/uke-macos/core/drivers/{QcomGeniSpi,RamBlock}` (đã sync sang `mydnc-mac:~/uke-macos-build/UniXNU/drivers/`).
+
+### 2. Đang dở: Hết lỗi hình ảnh/đổ bóng (Liquid Glass) + Mượt native 144 Hz
+- **Kết quả kiểm mã nguồn `NativeMetal` (`/work/uke-macos/nm/NativeMetal`, nhánh `ruri/uke-merge` `3252bba`) đối chiếu Mesa `freedreno_devices.py` trên `mydnc-mac`:**
+  - **Sự thật phần cứng:** Adreno 732 (`0x43030B00` / FD735) thuộc **`a7xx_gen2`** (`num_ccu = 3`, 1,5 MiB GMEM, 768 KiB SYSMEM Color CCU), **KHÔNG phải `a7xx_gen3` (A750)**.
+  - **3 nguyên nhân nghi phạm số 1 gây lỗi vệt xám/mép đen (ô tìm kiếm Settings, thanh tiêu đề Finder) và nháy 1 khung (2 nút Back/Forward):**
+    1. `NativeAdrenoMetalV2.mm:1418,20547` bật nhầm `Shared-RT UBWC` và `Heap CS-only UBWC` cho A732 như `a7xx_gen3` (trên `a7xx_gen2` A740 tắt `Heap CS-only UBWC` để tránh hỏng UBWC flag-plane trên texture blur `makeAliasable`).
+    2. `gmem_a740.cpp:3562` và `emitter.cpp:7377,7398` bỏ `tile-end WFI` và bật `HW-VSC empty-tile skip` kiểu A750 cho A732 (khớp dấu hiệu lần trước tắt GMEM `NATIVE_METAL_FORCE_SYSMEM=1` thì sạch).
+    3. `ib_writer.cpp:1609-1630,1907-1913` và `emitter.cpp:10903`: các rào chắn bảo vệ `MTLHeap` aliased (`heap_ok_for_sp`, `tex_ccu_ok_for_sp`, `allow_a740_ubwc_uche`) và tách `Clean -> WFI -> Invalidate` (`split_clean_inv`) chỉ check `is_a750()` nên A732 bị bỏ sót.
+  - **3 nút thắt đang kìm tốc độ 144 Hz (hiện Overview ~76 fps / 8–10 ms vs 6,94 ms):**
+    1. **Cấu hình thử cũ còn sót trên Pad:** `/Library/Preferences/org.unixnu.nm.env` vẫn đang có `WindowServer NM_V2_DISABLE_WS_APPLE4=1` → ép QuartzCore rơi khỏi compute blur về ~168 render pass PingPong/khung!
+    2. **DPU9 UBWC 4.0 scanout đang TẮT (`hw.unixnu_dpu_ubwc_scanout=0`):** phần cứng báo `ready=1` (từng xác minh `flips=6371 errs=0`), nhưng `pack.sh` chưa truyền `dpu-ubwc=2`. 3200×2136×144 Hz không nén tốn 27,3 MB/khung (~12+ GB/s DRAM). Đổi nóng được bằng `sysctl -w hw.unixnu_dpu_ubwc_scanout=2`.
+    3. **Đợi nộp batch trong `WindowServer`:** `pad-logs/prof1/ws.txt` cho thấy `ws_main_thread` mất ~79/456 ms chờ `rt-submit` (`nm_v2_ws_drain_pending_submits`). Dùng profiler tích hợp `gNmCpuProf` (`/tmp/nm_cpuprof_trigger_<pid>`) để đo lại sau khi bật `Apple4=YES` + `dpu-ubwc=2`.
+
+### 3. Bước tiếp theo ngay khi Pad 7 nối lại (USB `10.77.0.214` hoặc Wi-Fi `192.168.120.157`)
+- **Lưu ý pin:** lần đọc cuối pin ở **40% đang tụt** và hiện Pad đang offline. Nhớ kiểm `pmset -g batt` trước; chỉ chạy vòng thử nặng khi đang cắm sạc nhanh hoặc pin > 50%.
+- **Bước A — Khoanh đúng 100% thủ phạm lỗi kính/đổ bóng (KHÔNG cần reboot, chỉ sửa `/Library/Preferences/org.unixnu.nm.env` + `killall WindowServer`):**
+  1. Xóa `NM_V2_DISABLE_WS_APPLE4=1` (trả `Apple4=YES`), thử lần lượt các công tắc:
+     - `NATIVE_METAL_DISABLE_HEAP_CS_ONLY_UBWC=1` + `NATIVE_METAL_DISABLE_SHARED_RT_UBWC=1`
+     - `NATIVE_METAL_TILE_END_WFI=1`
+     - `NATIVE_METAL_DISABLE_VSC_EMPTY_TILE_SKIP=1` / `NATIVE_METAL_DISABLE_A750_VSC_GMEM=1`
+     - `NATIVE_METAL_DISABLE_UBWC_UCHE_COHERENT=1` + `NATIVE_METAL_SPLIT_ALL_BARRIERS=1`
+     - đối chứng `NATIVE_METAL_FORCE_SYSMEM=1`
+  2. Quay vùng tìm kiếm Settings + Finder titlebar + 2 nút Back/Forward khi vào/ra Overview để xác nhận **0 khung lỗi** và **không tắt đổ bóng/Liquid Glass**.
+- **Bước B — Đo & tối ưu 144 Hz:**
+  1. Bật `Apple4=YES` + `sysctl -w hw.unixnu_dpu_ubwc_scanout=2` (kiểm `kern.unixnu_dpu9_ubwc_diag` `flips>0 errs=0`).
+  2. Đo FPS thật bằng `tools/pad7/host/fps.sh`, `tools/pad7/measure/prof-ws.sh` và `gNmCpuProf` cho Overview, cuộn Safari/Settings, kéo cửa sổ; kiểm thêm GPU DCVS (`kern.unixnu_gpu_dcvs`) có lên 950 MHz kịp nhịp không.
+- **Bước C — Đóng gói & commit sạch:**
+  1. Sửa dứt điểm vào `NativeMetal` (`NativeMetal-new` trên `mydnc-mac` → build `nm.bundle` / runtime) và thêm `dpu-ubwc=2` vào `pack.sh` + build `daily30` (gồm cả `NativeUfs.cpp` `wanted = 1`).
+  2. Flash `vendor_boot_b` bằng `/work/uke-macos/flash-wait.sh` (giữ `retry` khe B, tuyệt đối không đụng khe A), kiểm chứng lại trên máy thật rồi commit gọn theo từng mục tiêu trên `ruri/pad7-dual`.
+
+---
+
 # Bàn giao Xiaomi Pad 7 Global · 28/12/2026 · mốc 3 đã boot thử một lần
 
 **28/12/2026 23:25: cảm ứng không chạy vì sai firmware màn.** Máy này dùng tấm Tianma (`qcom,mdss_dsi_o82_36_02_0a`), repo mặc định nhúng CSOT (`o82_42_02_0b`). Repo iOSNJBrepo/macOS-uke ghi cùng triệu chứng và cách sửa. Đã đổi mặc định trong `scripts/gen-touch-firmware.py` và thay thẳng 245.760 byte trong `kernel.macho` (sha mới b10a246b…, bản cũ ở `/work/uke-macos/kernel-csot-505f8005.macho`). Ảnh install và daily đã đóng lại, chưa thử trên máy.
