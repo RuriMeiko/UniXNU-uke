@@ -1,4 +1,32 @@
-# Bàn giao Xiaomi Pad 7 Global · 31/12/2026 13:40 · `daily46` đang chạy trên slot B (XNU RELEASE-parity bỏ sạch MACH_ASSERT/PROC_REF_DEBUG/SCHED_HYGIENE_DEBUG/libpthread-DEBUG + Wi-Fi 387/552/563 = 0 lỗi + Xiaomi Focus Pen thường `M80p` 8192 mức lực + HyperOS Dynamic Island `Pad7Island.app` + giữ `keyboard=1`)
+# Bàn giao Xiaomi Pad 7 Global · 31/12/2026 16:55 · `daily59` đang chạy trên slot B (Bluetooth WCN6750 gốc `State: On` + Auto-Fastboot Guard chống boot-loop + System Report Adreno 732 Metal 3 + ALS Auto-Brightness & True Tone + dọn sạch script nền & chớp đen đăng nhập)
+
+## 31/12/2026 16:55 — `daily59` (ĐÃ KIỂM CHỨNG COLD BOOT TRÊN MÁY THẬT & PUSH SẠCH LÊN GITHUB): Bluetooth WCN6750 gốc + Auto-Fastboot Guard + Graphics/Displays + ALS + Focus Pen `M80p`
+
+- **Ảnh đang chạy (`vendor_boot_b`):** `/work/uke-macos/images/vendor_boot-macos-daily59.img` (`100,663,296 B`, SHA-256 `0de25ea4171ea1a38dbdcf50626ea5e862a9f5178b7f89894b9d292228455d57`, ramdisk `83,886,080 B`, `boot-args <1000 B`, `awdl=0`, **`bluetooth=1`**, `vsync=144`, `keyboard=1`, `acm=3 sep=3`, không chạm slot A Android / `userdata`, không `data-reset`). Kernel `kernel.macho` SHA-256 `80254bc23e63d0c37217308bee39744bf04ad3d08da6735ac8bb06c80657b9e2`. Runtime addon sạch: `/work/uke-macos/out/uke/macos-27.3-uke/uke-macos/runtime/template-addon-clean.bin` (`23` mục, `4,163,752 B`, SHA-256 `11214166978da489258e8ace075a1adaf09509b53dbe03f166a7160c34dce91d`). Trust cache: `owner-trust-bt1.bundle` (7 module). Đường lui: `daily58`, `daily56`, `daily46`.
+- **1. Bluetooth phần cứng WCN6750 gốc (`State: On`, `bluetooth=1` tự bật khi cold boot):**
+  - **Nguyên nhân gốc đã giải quyết dứt điểm:**
+    1. `scripts/build-qca-bluetooth.py`: builder duy nhất không bỏ `BITCODE_FLAGS` (`-flto=full`) và thiếu `-mno-implicit-float -mgeneral-regs-only` → `libQcaBluetooth.a` bị phát thành LLVM bitcode (và phát lệnh NEON `q0..q1` trong EL1 `CPACR_EL1.FPEN=0`). Đã strip `BITCODE_FLAGS` (xuất Mach-O `arm64e` gốc khớp `kernel_target.py::native_arguments()`) + ép `-mno-implicit-float -mgeneral-regs-only` (0 lệnh FP/NEON).
+    2. `package/BluetoothProbe.cpp`: chuyển sang `AppsSmmuLock.h` (`sm8550_apps_smmu_lock()` giống `UkeAudioProbe`/`UkeSensorRpc`/`QcomDwc3`), mở rộng map APPS SMMU lên `0x100000` (chứa đủ context bank 70 tại `0xc6000`), cấp phát DMA qua `IOBufferMemoryDescriptor::inTaskWithPhysicalMask(..., 0xfffffff000ULL)` + `prepare()`, truyền `bt.smmu.va` trực tiếp vào `srd`/`swr`, đợi `native_gpu_addon_stage >= 1` trước `qbt_transport_init`.
+    3. `package/UkeUsbBoard.cpp`: dời `AppsSmmuLock` khỏi `voteRails()` lúc boot USB sang chỉ khóa trong `uke_wcn_power_get`/`uke_wcn_power_put` và hỗ trợ opt-out `bt-rails=0`.
+  - **Kiểm chứng sống ngay sau cold boot (`daily59`):**
+    - `kern.qbt_boot: 0`, `kern.qbt_firmware: BTFW.MOSELLE.1.2.0-00268.2-PATCHZ-1.76686.25 NVM_LABEL:BTFW.MOS` (nạp đủ 118 KB qua QUP1 SE2 DMA 3 Mbaud, 0 lỗi).
+    - `system_profiler SPBluetoothDataType`: `Address: 3E:50:5E:BA:52:AF`, **`State: On`**, `Firmware Version: v30619 c0`, `Transport: UART`, đủ `HFP AVRCP A2DP HID LEA AACP GATT SerialPort SCO`.
+- **2. Auto-Fastboot Guard chống boot-loop (`BootResetCore.h`, `BootReset.c`, `UkeNextBoot.c`, `UkeSleep.cpp`, `pad7-perfd.c`):**
+  - `BootReset.c` cache cố định 4 vùng SPMI (36 KiB) qua `ml_io_map()` với `LCK_MTX_DECLARE`, bỏ hoàn toàn `ml_io_unmap()` (triệt deadlock `kernel_map` cũ).
+  - `UkeSleep.cpp::registerPsciHaltRestart()` tự động ghi đồng bộ PMIC SDAM `0x48 = 0x04` (`<1 ms`, opt-out qua `auto-fastboot=0`); nếu boot lỗi sớm, Pad 7 tự rớt thẳng vào Fastboot. Khi vào macOS khỏe, `pad7-perfd` tự gỡ ở giây +15 (`kern.unixnu_next_boot: clear: cell 04 -> 00 rc=0`, hỗ trợ cả `0` và `1`).
+- **3. System Report → Graphics/Displays (`package/GpuPowerProbe.cpp`):**
+  - Tạo node `IOService` tên `"sgx"` sạch theo upstream `UniXNU-sheng` (không ghi đè `device_type`/`IOClass`, opt-out `sgx-node=0`), gắn `model = "Qualcomm Adreno 732"` và `gpu-core-count = 4`.
+  - **Kiểm chứng sống (`system_profiler SPDisplaysDataType`):** `Qualcomm Adreno 732 / Type: GPU / Total Number of Cores: 4 / Metal Support: Metal 3`.
+- **4. Dọn sạch script nền tự thêm, hết chớp đen lúc đăng nhập & ALS Auto-Brightness / True Tone:**
+  - `template-addon-clean.bin` gỡ bỏ sạch `report.sh`, `usb-net.sh`, `wifi-join.sh`, `wifi-watch.sh`, vòng `ping` vô hạn và `killall Dock` (nguyên nhân chớp đen màn hình sau khi đăng nhập); giữ `setup.sh` chạy 1 lần rồi thoát (SSH + `usbdesc` cho USB NCM `05ac:1905` + mount AppCryptex). Kiểm chứng sống: **0 script nền thừa (`ZERO STRAY SHELL SCRIPTS!`)**, cold boot vào SSH trong **~55 giây**.
+  - `pad7-perfd.c` + `Pad7Control.m`: bật **ALS Auto-Brightness** trực tiếp từ cảm biến ánh sáng ADSP + công tắc bật/tắt trên thanh menu + True Tone.
+- **5. Xiaomi Focus Pen `M80p` (`ShengBattmgr.c`, `tools/pad7/pen/{UkePenRadioProtocol.{h,c},pad7-pen-radio.mm,calibration-uke.ini}`):**
+  - Nới gate đọc MAC sạc bút trong `ShengBattmgr.c` cho `BmPenReverseState` `1..3` (`M80p`); nạp `calibration-uke.ini` OEM và thêm daemon BLE `pad7-pen-radio` cho bắt tay `FE10/FE11/FE12` (`M80p`/`P81c`).
+  - **Ghi chú nhỏ kế tiếp cho `pad7-pen-radio`:** trên macOS 27.3, `bluetoothd` yêu cầu TCC (`kTCCServiceBluetoothAlways`) nên CLI binary không có `Info.plist` bị trả `central state=3 (Unauthorized)`; cần bọc `pad7-pen-radio` thành `.app` có `NSBluetoothAlwaysUsageDescription` chạy dưới LaunchAgent user (`gui/501`) để bấm Allow 1 lần trong macOS là hoàn tất tự bắt tay bút `M80p`.
+- **6. Kiểm chứng tổng thể sống trên `daily59` (cold boot):**
+  - `kern.unixnu_next_boot: clear: cell 04 -> 00 rc=0`, `kern.qbt_boot: 0`, `kern.unixnu_video_on: 1`, `kern.unixnu_panel_hz: 144`, `SPBluetoothDataType: State: On`, `SPDisplaysDataType: Qualcomm Adreno 732 / Metal 3`, `ZERO STRAY SHELL SCRIPTS!`, nhiệt pin `36.0°C`, 7/7 host tests PASS (`tools/pad7/run-opt-tests.sh`).
+
+---
 
 ## 31/12/2026 13:40 — `daily46` (ĐÃ KIỂM CHỨNG TRÊN MÁY THẬT & PUSH SẠCH LÊN GITHUB): XNU RELEASE-Parity + Focus Pen `M80p` + HyperOS Dynamic Island (`Pad7Island`)
 
