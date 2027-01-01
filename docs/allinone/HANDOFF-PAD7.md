@@ -1,4 +1,49 @@
-# Bàn giao Xiaomi Pad 7 Global · 31/12/2026 23:45 · `daily60` + hotfix `uke-screend` (1-press wake) + `Pad7PenRadio.app` (BT TCC) + Upstream sync (`AppleAuthStore` PR #12 + Wi-Fi 11ax) + PR #8 & #9 lên `TongHuaQWQ/UniXNU-uke-macOS`
+# Bàn giao Xiaomi Pad 7 Global · 01/01/2027 23:45 · `daily62-apple` (Apple Clang 17 + LTO) + `mac-builder` 16-core/Xcode 26.3 + Focus Pen `M80p` BLE OK + `OPDTouchControl` v7 + Ultra-Smooth + Blueprint Dual Camera
+
+## 01/01/2027 23:45 — `daily62-apple` sống trên Pad 7 + `mac-builder` 16 core + `OPDTouchControl` v7 + Ultra-Smooth + Kế hoạch Dual Camera (`OV13B10`/`OV08D10`)
+
+- **Commit đã push lên GitHub:**
+  - `RuriMeiko/UniXNU-uke-macOS` (`ruri/pad7-dual`): **`cd0a986`** (và fix test `pad7_perf_host_test.c` mới nhất).
+  - `RuriMeiko/UniXNU-uke` (`ruri/allinone`): tài liệu này (`docs/allinone/HANDOFF-PAD7.md`).
+- **Ảnh đang chạy sống trên `vendor_boot_b`:**
+  - `/home/ruri-meiko/pad7-flash/vendor_boot-macos-daily62-apple.img` (`100,663,296 B`, SHA-256 `f798d37b3d622c97389ffa6bc7aca4d4d24176d2d40e71cff3baa3d640a0be6a`, kernel `kernel.macho` Apple Clang 17 + `BUILD_LTO=YES` SHA-256 `d3d612894cb0994c89f0a50d885e01cb3bd1a7da7445e3e3a52d46403ddae705`, TrustCache 7 module gồm đủ CDHash `bluetoothd` `0a15e3a7...` / `Pad7PenRadio` / `uke-screend`, `bluetooth=1`, `awdl=0`, `vsync=144`, `keyboard=1`, `acm=3 sep=3`, **tuyệt đối không chạm slot A / `userdata`**).
+  - **Đường lui:** `vendor_boot-macos-daily61-apple.img`, `vendor_boot-macos-daily46.img` trong `/home/ruri-meiko/pad7-flash/`.
+- **1. Máy build macOS 15.8.5 KVM vĩnh viễn (`ssh mac-builder`, ngang Mac Studio):**
+  - Chạy trên AI server `100.95.184.91` (`/data/macos-builder/docker-compose.yml`), đã nâng lên **16 core (`CPU_CORES=16`, `JOBS=16`)**, 24 GB RAM, đĩa 140 GB.
+  - **Đã khóa cứng bảo mật:** gỡ hoàn toàn cổng noVNC (`8006`) và VNC (`5900`) trên host, chỉ bind duy nhất **`100.95.184.91:2222:22/tcp`** nội bộ Tailscale.
+  - **Toolchain đầy đủ:** **Xcode 26.3 (`17C529` + `iig` + `MacOSX26.2.sdk`)**, `llvm-tools 21.1.8` (`/opt/homebrew/opt/llvm` qua `micromamba`), `cmake`, `ninja`, `unifdef`, `dtc`, Python 3.12, toàn bộ 20/20 firmware Xiaomi Pad 7 + IPSW `26C5035r`. Incremental kernel build ~9 phút.
+  - **Lưu ý quan trọng:** tuyệt đối KHÔNG dùng Linux LLVM-21 (`xnu-linux-toolchain`) để build `kernel.macho` cho Pad 7 (gây `PAC failure from kernel with IA key` ở `NativeAes`); luôn build bằng Apple Clang trên `mac-builder`.
+- **2. Kết quả Auto-Test sống trên Pad 7 (vừa chạy 23:46 — PASS):**
+  - Kernel: `Darwin 25.5.0 Fri Jan 1 18:03:33 +07 2027`, uptime > 3h, `kern.unixnu_next_boot: clear`, `kern.qbt_boot: 0`, `kern.unixnu_video_on: 1`, `kern.unixnu_sched_place: 123`, `kern.uke_pen_mode: 1`.
+  - Bluetooth WCN6750: `State: On`, `v30619 c0`, `/usr/sbin/bluetoothd` chạy sạch (0 lỗi AMFI), Focus Pen `70:61:EE:B1:DC:B3` paired.
+  - GPU: `Qualcomm Adreno 732 / Metal 3`, `NativeAdrenoMetalV2` + shader cache đã đồng bộ (`pad7-shader-sync.sh`), Chrome đang chạy hardware GPU (`enable-gpu-rasterization@1`, `enable-zero-copy@1`, `skia-graphite@2`).
+  - Tiến trình cốt lõi đang chạy sạch: `OPDTouchControl` v7 (PID `5032`), `pad7-perfd` Ultra-Smooth (PID `13097`), `uke-screend` (PID `303`), `pad7-pen-hover` (PID `10350`), `bluetoothd` (PID `169`).
+  - Host tests: `tools/pad7/run-opt-tests.sh` **7/7 PASS**.
+- **3. Danh sách cần User test tay ngày mai (CHƯA TEST TAY):**
+  - **[TEST 1] Xiaomi Focus Pen `M80p` (`0022:4d80`):**
+    - *Đã xong:* Fix `BluetoothProbe.cpp` mask cả **EDL (bit 5)** + **LE 2M PHY (bit 8)** → `bluetoothd` vào `LE_READY_IDLE` + `enc-state: ON`, nút cuộn trên thân bút bấm ăn, `Pad7PenRadio` hoàn tất 15/15 bước `FE10/FE11/FE12` (pin 100%).
+    - *Phát hiện mới từ `UniXNU-xiaomipad8pro` (nơi `M80p` đã viết/hover/lực nhấn ăn 100%):* `M80p` **KHÔNG dùng** gói cấu hình sóng `0x30/0x31/0x32` của `P81c`, mà chỉ cần màn ở **120 Hz** (`kern.unixnu_panel_hz=120`) + `BF 04=1` + `7b 1` (`kern.uke_pen_mode=1`). Mình đã tạm tắt `Pad7PenRadio` và đặt `120 Hz` + `mode=1`.
+    - *Cách test ngày mai:* Hít bút `M80p` lên cạnh sạc 3 giây để bút reset khỏi cấu hình `P81c`, nhấc ra chấm/rê lên màn hình khi đang ở 120 Hz, rồi check `cat /var/log/pad7-pen-hover.log` xem có dòng `rawFrame` / `BLE HID rx` không. Nếu vẫn 0 `rawFrame`: kiểm tra `TouchProbe.cpp` SPI clock thực tế (`s->actualHz`, phải đạt **19.2 MHz** — ở 9.6 MHz Novatek không xuất trọn gói type-29!) và in log `type`/`payloadType` khi bút lại gần.
+  - **[TEST 2] Độ mượt gói Ultra-Smooth (`pad7-perfd` + dọn daemon AI nền + animation):**
+    - *Đã cài sống:* `pad7_perf_policy.h` AUTO nâng `touch_ms=600, frame_pct=82%, hold_ms=220ms` và học OPPO `#499` tự bung `frame_pct=95%, hold_ms=350ms` khi `gpu_busy >= 18%`; đã tắt daemon AI nền nặng (`mediaanalysisd`, `photoanalysisd`, `suggestd`, `parsecd`, `duetexpertd`, `triald`); rút ngắn animation `NSWindowResizeTime=0.08`, `springboard-show/hide=0.12`.
+    - *Cách test ngày mai:* Mở System Settings chuyển tab liên tục, mở Launchpad/Spotlight, mở Chrome truy cập `https://rurimeiko.pages.dev` xem độ mượt & FPS (nếu vẫn chậm Spotlight thì bật `mdutil -i on /` index 1 lần cho `/Applications`).
+  - **[TEST 3] `OPDTouchControl` v7 (từ OPPO Pad Mini `#444` bàn phím ảo thông minh + `#447` AirPlay Mirror):**
+    - Đã build bằng Xcode 26.3 (`MacOSX26.2.sdk`) + cài sống `/Applications/OPDTouchControl.app`, lưu patch tại `tools/pad7/patches/oppo-touchcontrol-v7-pad7.patch`.
+    - *Cách test ngày mai:* Chạm ô nhập liệu xem bàn phím ảo thông minh v7 tự bật/tắt, gõ phím (Feature Report 7), chống bật lại sau khi đóng.
+  - **[TEST 4] Nút nguồn 1 lần ở màn khóa (`uke-screend` `926cc4e`):** xác nhận bấm 1 lần là hiện màn khóa ngay.
+- **4. Kế hoạch & Blueprint kỹ thuật đã khảo sát xong cho Dual Camera Pad 7 (trước `OV08D10` + sau `OV13B10`, chụp ảnh & quay video):**
+  - **Không cần đoán thanh ghi — đã tìm thấy 2 nguồn đối chiếu mở 100% khớp phần cứng SM7675 `uke`:**
+    1. **Tầng phần cứng SM7675 (MIT, pure-C, đã live-proven 30 fps cả 2 cam trên Pad 7 thật):** `MuxYang/uke-woa-repository` (`drivers/uke-camera/src/{uke_camera_model.h,uke_camera_hw.{h,c},uke_camera_stage1_tables.h}`):
+       - **Rear:** `OV13B10` (13 MP, `SENS_ID=0x560D42`, CCI0 `0x0AC15000` M1 Q1 SID `0x10`, CSIPHY1 `0x0ACE6000`, AF actuator `CN3927V` SID `0x0C`, modes `4208x3120@30` / `4208x2352@30` / `2104x1184@30`).
+       - **Front:** `OV08D10` (8 MP, QUP1 SE0 I2C `0x00880000` SID `0x423`, CSIPHY4 `0x0ACEC000`, modes `3264x2448@30` / `3264x1836@30`).
+       - **Pipeline DMA:** `CSIPHY -> CSID-Lite0 -> IFE-Lite0 (0x0ACCB000)` + `CPAS_TOP (0x0AC13000)` + `CAMCC (0x0ADE0000)` + `CAM_CESTA (0x0ADD7000)` + `GCC (0x00126000)` + `AOP CmdDb (0x81C60000)` + `APPS RSC (0x17A20000)` + `apps_smmu (0x15000000)` IFE SID `0x0800` (mask `0x0020`, bắt buộc khóa bằng `sm8550_apps_smmu_lock()` giống `BluetoothProbe`/`TouchProbe`).
+    2. **Tầng macOS IOUserClient + CoreMediaIO Camera Extension (`CMIOExtension`):** `GuangYiDing/OPPO-Pad-Mini-macOS-Release` (`board/opd2515/package/Opd2515CameraService.cpp` + `tools/tablet/OPDCamera/{OPDCameraExtension.mm,OPDRaw10Isp.h,OPDRawHdIsp.h}`) — đã build trực tiếp bằng Xcode 26.3 trên `mac-builder`, xuất camera chuẩn macOS cho Photo Booth, FaceTime, Chrome, QuickTime quay video.
+  - **Lộ trình triển khai phiên tiếp theo:**
+    - *Chặng 1 (Kernel Read-Only Probe + CCI ID):* bọc `uke_camera_hw.{h,c}` vào `package/UkeCameraProbe.cpp` (chỉ chạy khi có boot-arg `uke-cam=1`, đọc `CCI_VER=0x10070000` + `OV13B10=0x560D42` + `OV08D10` ID, đảm bảo unwind sạch không chạm rail chia sẻ).
+    - *Chặng 2 (Streaming IFE-Lite0 RAW10 Ping-Pong + `UkeCameraService` IOUserClient):* tái sử dụng đúng ABI shared-memory ring 16 MiB của `Opd2515CameraService.cpp`.
+    - *Chặng 3 (`UkeCamera.app` CMIO Extension + ISP RAW10→NV12/BGRA + AE/AWB/AF):* port `OPDCamera` sang `UkeCamera` bằng Xcode 26.3 trên `mac-builder` → hiện cả 2 cam trước/sau trong mọi app macOS!
+
+---
 
 ## 31/12/2026 23:45 — Hotfix `uke-screend` (bấm nguồn 1 lần ở màn khóa) + `Pad7PenRadio.app` (Focus Pen `M80p` BT TCC) + Upstream Sync + 2 PR ngược lên `TongHuaQWQ/UniXNU-uke-macOS`
 
